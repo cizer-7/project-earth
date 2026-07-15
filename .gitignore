@@ -59,3 +59,8 @@ Web_App/vectorstore/
 .vscode/
 .idea/
 .obsidian/
+
+# OpenMontage — cloned externally, not part of the repo tree
+OpenMontage/
+# Keep the .env template committed but not the live .env
+!OpenMontage/.env.example
