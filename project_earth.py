@@ -301,13 +301,21 @@ def analyze(video: dict, transcript: str) -> str:
     except:
         formatted_date = datetime.now().strftime("%Y-%m-%d")
 
+    try:
+        from compressor import compress_transcript
+        transcript, stats = compress_transcript(transcript, min_length=80000)
+        if stats["ratio"] > 0:
+            print(f"    📦 Compressed: {stats['original']:,} → {stats['compressed']:,} chars ({stats['ratio']}% reduction)")
+    except ImportError:
+        transcript = transcript[:80000]
+
     prompt = ANALYSIS_PROMPT.format(
         speaker=video["speaker"],
         title=video["title"],
         channel=video["channel"],
         url=video["url"],
         date=formatted_date,
-        transcript=transcript[:80000],  # Cap at ~80k chars to stay in context
+        transcript=transcript,
         today=datetime.now().strftime("%Y-%m-%d"),
     )
     return prompt

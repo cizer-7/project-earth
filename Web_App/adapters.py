@@ -73,3 +73,25 @@ class PDFAdapter(SourceAdapter):
             "author": author,
             "filename": Path(file_path).name
         }
+
+class DocumentAdapter(SourceAdapter):
+    SUPPORTED = {
+        '.docx', '.pptx', '.xlsx', '.xls', '.csv', '.json', '.xml',
+        '.html', '.htm', '.epub', '.ipynb', '.msg', '.zip',
+        '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.webp',
+        '.pdf', '.md', '.txt', '.rtf',
+    }
+
+    def __init__(self):
+        from markitdown import MarkItDown
+        self.md = MarkItDown()
+
+    def extract(self, file_path):
+        p = Path(file_path)
+        result = self.md.convert(str(p))
+        title = p.stem
+        return {
+            "content": result.text_content,
+            "title": title,
+            "filename": p.name,
+        }

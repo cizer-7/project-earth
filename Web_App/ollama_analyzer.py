@@ -76,6 +76,16 @@ def process_source(source, model_name="llama3.1:8b", test_mode=False):
     # Preprocess prompt to remove duplicate transcript to save context and speed up generation
     clean_prompt, transcript = extract_and_clean_prompt(prompt_content)
     
+    # Compress with Headroom if prompt exceeds Ollama's context
+    try:
+        sys.path.insert(0, str(WEB_APP_DIR))
+        from compressor import compress_transcript
+        clean_prompt, stats = compress_transcript(clean_prompt, min_length=28000)
+        if stats["ratio"] > 0:
+            log(f"   📦 Compressed prompt: {stats['original']:,} → {stats['compressed']:,} chars ({stats['ratio']}% reduction)")
+    except Exception:
+        pass
+    
     # Query Ollama
     log(f"   📡 Querying local Ollama model '{model_name}' (context=32768)...")
     url = "http://localhost:11434/api/generate"

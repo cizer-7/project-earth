@@ -1379,6 +1379,7 @@
   <div class="tab" onclick="showTab('timeline')">Timeline</div>
   <div class="tab" onclick="showTab('speakers')">Network</div>
   <div class="tab" onclick="showTab('content')">Content Lab</div>
+  <div class="tab" onclick="showTab('community')">Community</div>
   <div class="tab" onclick="showTab('add')">Ingest Source</div>
 </nav>
 
@@ -1582,6 +1583,64 @@
     </div>
   </div>
 
+  <!-- COMMUNITY MONITOR -->
+  <div class="page" id="page-community">
+    <div style="max-width: 1000px; margin: 0 auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+        <div>
+          <h2 style="margin: 0; font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Community Monitor</h2>
+          <p style="color: var(--text3); font-size: 13px; margin: 4px 0 0 0;">Real-time discussions from Reddit, Hacker News, and the web.</p>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-primary" onclick="scanCommunity()" id="community-scan-btn">🌐 Scan Now</button>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 16px; margin-bottom: 20px; flex-wrap: wrap;" id="community-filters">
+        <button class="btn active" onclick="filterCommunity(null, this)" style="font-size: 12px;">All</button>
+        <button class="btn" onclick="filterCommunity('reddit', this)" style="font-size: 12px;">🟠 Reddit</button>
+        <button class="btn" onclick="filterCommunity('hn', this)" style="font-size: 12px;">🟠 Hacker News</button>
+        <button class="btn" onclick="filterCommunity('web', this)" style="font-size: 12px;">🟠 Web</button>
+      </div>
+
+      <div style="display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;" id="community-topics">
+        <!-- Dynamic topic pills -->
+      </div>
+
+      <div class="panel" style="margin-bottom: 16px;">
+        <div class="panel-body" style="padding: 12px 16px;">
+          <div style="display: flex; gap: 8px;">
+            <input type="text" id="new-topic-input" class="search-input" placeholder="Add a monitoring topic (e.g. UAP disclosure)" style="flex: 1; padding-left: 16px;">
+            <button class="btn" onclick="addCommunityTopic()" style="padding: 8px 16px;">+ Add</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="community-stats" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px;">
+        <div class="panel" style="padding: 16px; text-align: center;">
+          <div style="font-size: 24px; font-weight: 800; color: var(--accent);" id="stat-total">0</div>
+          <div style="font-size: 11px; color: var(--text3); text-transform: uppercase;">Total Posts</div>
+        </div>
+        <div class="panel" style="padding: 16px; text-align: center;">
+          <div style="font-size: 24px; font-weight: 800; color: #ff6b35;" id="stat-reddit">0</div>
+          <div style="font-size: 11px; color: var(--text3); text-transform: uppercase;">Reddit</div>
+        </div>
+        <div class="panel" style="padding: 16px; text-align: center;">
+          <div style="font-size: 24px; font-weight: 800; color: #ff6b35;" id="stat-hn">0</div>
+          <div style="font-size: 11px; color: var(--text3); text-transform: uppercase;">Hacker News</div>
+        </div>
+        <div class="panel" style="padding: 16px; text-align: center;">
+          <div style="font-size: 24px; font-weight: 800; color: #ff6b35;" id="stat-topics">0</div>
+          <div style="font-size: 11px; color: var(--text3); text-transform: uppercase;">Topics</div>
+        </div>
+      </div>
+
+      <div id="community-feed">
+        <!-- Dynamic posts -->
+      </div>
+    </div>
+  </div>
+
   <!-- ADD SOURCE -->
   <div class="page" id="page-add">
     <div style="max-width: 700px; margin: 0 auto;">
@@ -1597,6 +1656,7 @@
                 <option value="article">📄 Web Article / Blog</option>
                 <option value="rss">🎙️ Podcast Feed (RSS)</option>
                 <option value="pdf">📕 PDF Document (FOIA)</option>
+                <option value="document">📎 Upload Document (DOCX, PPTX, XLSX...)</option>
               </select>
             </div>
             <div>
@@ -1614,6 +1674,36 @@
               The system will automatically process and index the source.<br>
               Non-video content will bypass transcription and go straight to analysis.
             </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top: 24px;">
+        <div class="panel-body">
+          <label style="font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; margin-bottom: 12px; display: block; letter-spacing: 0.1em;">Or Drag & Drop a File</label>
+          <div id="upload-dropzone" style="border: 2px dashed var(--border); border-radius: 12px; padding: 48px 24px; text-align: center; cursor: pointer; transition: all 0.2s;" onclick="document.getElementById('file-input').click()" ondragover="event.preventDefault(); this.style.borderColor='var(--accent)'; this.style.background='rgba(0,255,136,0.03)'" ondragleave="this.style.borderColor='var(--border)'; this.style.background=''" ondrop="handleFileDrop(event)">
+            <div style="font-size: 36px; margin-bottom: 12px; opacity: 0.4;">📎</div>
+            <p style="font-size: 13px; color: var(--text2); margin: 0;">Drop a file here or click to browse</p>
+            <p style="font-size: 11px; color: var(--text3); margin-top: 8px;">DOCX, PPTX, XLSX, PDF, EPUB, HTML, CSV, JSON, Images</p>
+            <input type="file" id="file-input" style="display: none;" accept=".docx,.pptx,.xlsx,.xls,.pdf,.epub,.html,.htm,.csv,.json,.xml,.zip,.png,.jpg,.jpeg,.gif,.bmp,.tiff,.webp,.md,.txt,.rtf,.ipynb,.msg" onchange="handleFileSelect(event)">
+          </div>
+          <div id="upload-preview" style="display: none; margin-top: 16px; padding: 12px 16px; background: var(--panel-bg); border-radius: 8px; border: 1px solid var(--border);">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <span id="upload-file-icon" style="font-size: 18px; margin-right: 8px;"></span>
+                <span id="upload-file-name" style="font-size: 13px; color: var(--text1);"></span>
+                <span id="upload-file-size" style="font-size: 11px; color: var(--text3); margin-left: 8px;"></span>
+              </div>
+              <button class="btn" style="padding: 6px 12px; font-size: 11px;" onclick="clearUpload()">✕</button>
+            </div>
+            <div style="margin-top: 12px;">
+              <label style="font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; margin-bottom: 6px; display: block; letter-spacing: 0.1em;">Speaker / Entity</label>
+              <input type="text" id="upload-speaker" class="search-input" placeholder="e.g. Document author or subject" style="padding-left: 16px;">
+            </div>
+            <button class="btn btn-primary" style="width: 100%; justify-content: center; padding: 12px; margin-top: 12px;" onclick="uploadFile()">
+              <span>📄 Upload & Process Document</span>
+            </button>
+          </div>
           </div>
         </div>
       </div>
@@ -1832,6 +1922,7 @@ function showTab(name) {
   if (name === 'timeline') loadTimeline()
   if (name === 'speakers') loadSpeakers()
   if (name === 'content') loadHooks()
+  if (name === 'community') loadCommunity()
 }
 
 let _timelineCache = null
@@ -2275,13 +2366,14 @@ async function loadVideos() {
     if (v.source_type === 'website') thumbUrl = 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80&w=400'
     if (v.source_type === 'rss') thumbUrl = 'https://images.unsplash.com/photo-1478737270239-2f02b77fc618?auto=format&fit=crop&q=80&w=400'
     if (v.source_type === 'pdf') thumbUrl = 'https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&q=80&w=400'
+    if (v.source_type === 'document') thumbUrl = 'https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&q=80&w=400'
 
     let displayStatus = (v.status || '').replace(/_/g,' ')
     if (v.status === 'pending') displayStatus = 'Finding'
     if (v.status === 'pending_analysis') displayStatus = 'Ready to analyze'
     if (v.status === 'transcribing') displayStatus = 'In Process'
     
-    const typeIcon = v.source_type === 'youtube' ? '🎬' : v.source_type === 'website' ? '🌐' : v.source_type === 'article' ? '📄' : v.source_type === 'rss' ? '🎙️' : '📕'
+    const typeIcon = v.source_type === 'youtube' ? '🎬' : v.source_type === 'website' ? '🌐' : v.source_type === 'article' ? '📄' : v.source_type === 'rss' ? '🎙️' : v.source_type === 'document' ? '📎' : '📕'
 
     return `
     <div class="video-card ${v.status === 'transcribing' ? 'processing-pulse' : ''}">
@@ -2439,8 +2531,183 @@ function updateIngestPlaceholders() {
     urlLabel.textContent = 'PDF Path / URL'
     urlInput.placeholder = '/path/to/foia_doc.pdf'
     helpText.innerHTML = 'System will extract text from PDF and index.'
+  } else if (type === 'document') {
+    urlLabel.textContent = 'Document Path / URL'
+    urlInput.placeholder = '/path/to/document.docx'
+    helpText.innerHTML = 'Or use the file drop zone below to upload directly.'
   }
 }
+
+let _selectedFile = null
+
+function handleFileDrop(e) {
+  e.preventDefault()
+  e.currentTarget.style.borderColor = 'var(--border)'
+  e.currentTarget.style.background = ''
+  const file = e.dataTransfer.files[0]
+  if (file) setUploadFile(file)
+}
+
+function handleFileSelect(e) {
+  const file = e.target.files[0]
+  if (file) setUploadFile(file)
+}
+
+function setUploadFile(file) {
+  _selectedFile = file
+  const ext = file.name.split('.').pop().toLowerCase()
+  const icons = { docx: '📝', pptx: '📊', xlsx: '📈', pdf: '📕', epub: '📚', html: '🌐', csv: '📋', json: '{ }', png: '🖼️', jpg: '🖼️', jpeg: '🖼️' }
+  document.getElementById('upload-file-icon').textContent = icons[ext] || '📄'
+  document.getElementById('upload-file-name').textContent = file.name
+  document.getElementById('upload-file-size').textContent = formatBytes(file.size)
+  document.getElementById('upload-preview').style.display = 'block'
+  document.getElementById('upload-dropzone').style.display = 'none'
+}
+
+function clearUpload() {
+  _selectedFile = null
+  document.getElementById('upload-preview').style.display = 'none'
+  document.getElementById('upload-dropzone').style.display = 'block'
+  document.getElementById('file-input').value = ''
+}
+
+function formatBytes(b) {
+  if (b < 1024) return b + ' B'
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB'
+  return (b / 1048576).toFixed(1) + ' MB'
+}
+
+async function uploadFile() {
+  if (!_selectedFile) { toast('No file selected'); return }
+  const speaker = document.getElementById('upload-speaker').value.trim() || 'Manual'
+  const form = new FormData()
+  form.append('file', _selectedFile)
+  form.append('speaker', speaker)
+
+  const btn = event.target.closest('button')
+  btn.disabled = true
+  btn.innerHTML = '<span>⏳ Uploading & Converting...</span>'
+
+  try {
+    const r = await fetch(`${API}/sources/upload`, { method: 'POST', body: form })
+    const data = await r.json()
+    if (data.ok) {
+      toast(`Document ingested: ${data.title}`)
+      clearUpload()
+      showTab('videos')
+    } else {
+      toast(data.error || 'Upload failed', 'error')
+    }
+  } catch (e) {
+    toast('Upload error: ' + e.message, 'error')
+  } finally {
+    btn.disabled = false
+    btn.innerHTML = '<span>📄 Upload & Process Document</span>'
+  }
+}
+
+// ── Community Monitor ────────────────────────────────────────────────────────
+
+let _communityFilter = null
+
+async function loadCommunity() {
+  const [posts, topics, stats] = await Promise.all([
+    fetch(`${API}/community?limit=50`).then(r => r.json()),
+    fetch(`${API}/community/topics`).then(r => r.json()),
+    fetch(`${API}/community/stats`).then(r => r.json()),
+  ])
+
+  // Stats
+  document.getElementById('stat-total').textContent = stats.total_posts || 0
+  document.getElementById('stat-reddit').textContent = stats.by_source?.reddit || 0
+  document.getElementById('stat-hn').textContent = stats.by_source?.hn || 0
+  document.getElementById('stat-topics').textContent = topics.length || 0
+
+  // Topic pills
+  const topicContainer = document.getElementById('community-topics')
+  topicContainer.innerHTML = topics.map(t =>
+    `<button class="btn" style="font-size: 11px; padding: 4px 10px;" onclick="filterCommunityTopic('${t.topic}', this)">${t.topic}</button>`
+  ).join('')
+
+  // Feed
+  renderCommunityFeed(posts)
+}
+
+function renderCommunityFeed(posts) {
+  const feed = document.getElementById('community-feed')
+  if (!posts.length) {
+    feed.innerHTML = '<div class="panel" style="padding: 48px; text-align: center; color: var(--text3);">No community posts yet. Click "Scan Now" to search.</div>'
+    return
+  }
+  feed.innerHTML = posts.map(p => {
+    const sourceColors = { reddit: '#ff4500', hn: '#ff6600', web: '#00aaff' }
+    const sourceIcons = { reddit: '🟠', hn: '🟡', web: '🔵' }
+    const color = sourceColors[p.source] || '#666'
+    const icon = sourceIcons[p.source] || '📄'
+    return `<div class="panel" style="margin-bottom: 8px; cursor: pointer;" onclick="window.open('${p.url}', '_blank')">
+      <div style="padding: 14px 18px;">
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+          <span style="background: ${color}; color: #000; font-size: 9px; font-weight: 800; padding: 2px 8px; border-radius: 4px; text-transform: uppercase;">${icon} ${p.source}</span>
+          <span style="font-size: 11px; color: var(--text3);">${p.topic}</span>
+          <span style="font-size: 11px; color: var(--text3); margin-left: auto;">${p.score} pts · ${p.comments} comments</span>
+        </div>
+        <div style="font-size: 13px; font-weight: 600; color: var(--text1); margin-bottom: 4px;">${p.title}</div>
+        <div style="font-size: 11px; color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${p.content || ''}</div>
+      </div>
+    </div>`
+  }).join('')
+}
+
+function filterCommunity(source, btn) {
+  _communityFilter = source
+  document.querySelectorAll('#community-filters .btn').forEach(b => b.classList.remove('active'))
+  if (btn) btn.classList.add('active')
+  loadCommunityPosts()
+}
+
+function filterCommunityTopic(topic, btn) {
+  document.querySelectorAll('#community-topics .btn').forEach(b => b.classList.remove('active'))
+  if (btn) btn.classList.add('active')
+  fetch(`${API}/community?topic=${encodeURIComponent(topic)}&limit=50`)
+    .then(r => r.json())
+    .then(posts => renderCommunityFeed(posts))
+}
+
+async function loadCommunityPosts() {
+  const url = _communityFilter ? `${API}/community?source=${_communityFilter}&limit=50` : `${API}/community?limit=50`
+  const posts = await fetch(url).then(r => r.json())
+  renderCommunityFeed(posts)
+}
+
+async function scanCommunity() {
+  const btn = document.getElementById('community-scan-btn')
+  btn.disabled = true
+  btn.textContent = '⏳ Scanning...'
+  try {
+    await fetch(`${API}/community/scan`, { method: 'POST' })
+    toast('Community scan started. Refreshing in 10s...')
+    setTimeout(() => { loadCommunity(); btn.disabled = false; btn.textContent = '🌐 Scan Now' }, 10000)
+  } catch (e) {
+    toast('Scan failed: ' + e.message, 'error')
+    btn.disabled = false
+    btn.textContent = '🌐 Scan Now'
+  }
+}
+
+async function addCommunityTopic() {
+  const input = document.getElementById('new-topic-input')
+  const topic = input.value.trim()
+  if (!topic) return
+  await fetch(`${API}/community/topics`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ topic })
+  })
+  input.value = ''
+  toast(`Topic "${topic}" added`)
+  loadCommunity()
+}
+
 let _notesCache = null
 let _filtersPopulated = false
 

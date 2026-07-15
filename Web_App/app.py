@@ -17,6 +17,8 @@ from rag_engine import get_engine
 
 app = Flask(__name__, static_folder=".", static_url_path="")
 CORS(app)
+UPLOAD_DIR = Path("/tmp/project_earth_uploads")
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── CONFIG ──────────────────────────────────────────────────────────────────
 BASE_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth")
@@ -333,6 +335,46 @@ def add_manual_source():
 
     source_manager.add(source_id, url, speaker, source_type)
     return jsonify({"ok": True, "id": source_id})
+
+@app.route("/api/sources/upload", methods=["POST"])
+def upload_document():
+    if "file" not in request.files:
+        return jsonify({"error": "No file provided"}), 400
+    f = request.files["file"]
+    if not f.filename:
+        return jsonify({"error": "Empty filename"}), 400
+    speaker = request.form.get("speaker", "Manual").strip()
+
+    ext = Path(f.filename).suffix.lower()
+    doc_adapter = None
+    from adapters import DocumentAdapter
+    doc_adapter = DocumentAdapter()
+    if ext not in DocumentAdapter.SUPPORTED:
+        return jsonify({"error": f"Unsupported format: {ext}"}), 400
+
+    import hashlib, uuid
+    safe_name = f"{uuid.uuid4().hex[:8]}_{f.filename}"
+    save_path = UPLOAD_DIR / safe_name
+    f.save(str(save_path))
+
+    try:
+        data = doc_adapter.extract(str(save_path))
+    except Exception as e:
+        save_path.unlink(missing_ok=True)
+        return jsonify({"error": f"Conversion failed: {e}"}), 500
+
+    source_id = hashlib.md5(f"{safe_name}{datetime.now().isoformat()}".encode()).hexdigest()[:12]
+    conn = get_db()
+    conn.execute("""
+        INSERT INTO sources (id, title, url, channel, speaker, status, added_at, manual, source_type)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?, 1, 'document')
+    """, (source_id, data["title"], f"file://{save_path}", "Document", speaker, datetime.now().isoformat()))
+    conn.commit()
+    conn.close()
+
+    (UPLOAD_DIR / f"{source_id}_content.md").write_text(data["content"])
+    source_manager.add(source_id, f"file://{save_path}", speaker, "document")
+    return jsonify({"ok": True, "id": source_id, "title": data["title"]})
 
 @app.route("/api/sources/<source_id>/process", methods=["POST"])
 def start_processing(source_id):
@@ -671,6 +713,22 @@ def process_source_task(source_id, url, speaker, source_type):
                 conn.close()
             transcript = transcribe(audio_path, progress_callback=on_progress)
             audio_path.unlink(missing_ok=True)
+        elif source_type == 'document':
+            content_file = UPLOAD_DIR / f"{source_id}_content.md"
+            if content_file.exists():
+                transcript = content_file.read_text()
+                video["title"] = Path(url.replace("file://", "")).stem if url.startswith("file://") else "Document"
+                video["channel"] = "Document"
+                content_file.unlink(missing_ok=True)
+            else:
+                from adapters import DocumentAdapter
+                adapter = DocumentAdapter()
+                file_path = url.replace("file://", "") if url.startswith("file://") else url
+                data = adapter.extract(file_path)
+                video["title"] = data["title"]
+                video["channel"] = "Document"
+                transcript = data["content"]
+            log(f"📄 Document loaded: {len(transcript)} chars")
         
         conn = get_db()
         conn.execute("UPDATE sources SET title = ?, channel = ? WHERE id = ?", (video["title"], video["channel"], source_id))
@@ -811,16 +869,56 @@ def content_script(hook_id):
 @app.route("/api/content/voice/<hook_id>", methods=["POST"])
 def content_voice(hook_id):
     from content_engine.voice_generator import generate_tts_audio
-    voice = request.json.get("voice", "en_authoritative") if request.json else "en_authoritative"
+    data = request.json or {}
+    voice = data.get("voice", "en_authoritative")
+    engine = data.get("engine", "supertonic")
     def run_voice():
-        log(f"🎙️ Generating voice for {hook_id}...")
-        result = generate_tts_audio(hook_id, voice)
+        log(f"🎙️ Generating voice for {hook_id} ({engine})...")
+        result = generate_tts_audio(hook_id, voice, engine=engine)
         if result:
             log(f"✅ Voice generated: {result['audio']}")
         else:
             log(f"⚠️ Voice generation failed for {hook_id}")
     threading.Thread(target=run_voice, daemon=True).start()
-    return jsonify({"ok": True, "message": "Voice generation started"})
+    return jsonify({"ok": True, "message": f"Voice generation started ({engine})"})
+
+@app.route("/api/content/voice/preview", methods=["POST"])
+def voice_preview():
+    """Generate a short voice preview sample using Supertonic or edge-tts."""
+    data = request.json or {}
+    text = data.get("text", "David Grusch testified before Congress about crash retrieval programs.")
+    voice = data.get("voice", "en_authoritative")
+    engine = data.get("engine", "supertonic")
+
+    import uuid
+    preview_id = uuid.uuid4().hex[:8]
+    preview_dir = Path("/tmp/project_earth_uploads")
+    preview_dir.mkdir(parents=True, exist_ok=True)
+
+    if engine == "supertonic":
+        try:
+            from content_engine.voice_generator import _generate_supertonic
+            output = preview_dir / f"preview_{preview_id}.mp3"
+            _generate_supertonic(text, output, voice)
+            return send_from_directory(str(preview_dir), f"preview_{preview_id}.mp3", mimetype="audio/mpeg")
+        except Exception as e:
+            return jsonify({"error": f"Supertonic failed: {e}"}), 500
+    else:
+        try:
+            import asyncio, edge_tts
+            from content_engine.voice_generator import EDGE_TTS_VOICES
+            edge_voice = EDGE_TTS_VOICES.get(voice, "en-US-GuyNeural")
+            output = preview_dir / f"preview_{preview_id}.mp3"
+            async def gen():
+                comm = edge_tts.Communicate(text, edge_voice)
+                with open(str(output), "wb") as f:
+                    async for chunk in comm.stream():
+                        if chunk["type"] == "audio":
+                            f.write(chunk["data"])
+            asyncio.run(gen())
+            return send_from_directory(str(preview_dir), f"preview_{preview_id}.mp3", mimetype="audio/mpeg")
+        except Exception as e:
+            return jsonify({"error": f"edge-tts failed: {e}"}), 500
 
 @app.route("/api/content/assemble/<hook_id>", methods=["POST"])
 def content_assemble(hook_id):
@@ -1067,8 +1165,60 @@ def index(): return send_from_directory(str(WEB_APP_DIR), "index.html")
 @app.route("/<path:path>")
 def static_files(path): return send_from_directory(str(WEB_APP_DIR), path)
 
+# ── Community Monitor ─────────────────────────────────────────────────────────
+
+@app.route("/api/community", methods=["GET"])
+def community_list():
+    source = request.args.get("source")
+    topic = request.args.get("topic")
+    limit = int(request.args.get("limit", 50))
+    from community_monitor import get_posts
+    posts = get_posts(source=source, topic=topic, limit=limit)
+    return jsonify(posts)
+
+@app.route("/api/community/scan", methods=["POST"])
+def community_scan():
+    def run_scan():
+        log("🌐 Scanning community sources...")
+        from community_monitor import scan_all
+        total = scan_all()
+        log(f"✅ Community scan complete: {total} posts found")
+    threading.Thread(target=run_scan, daemon=True).start()
+    return jsonify({"ok": True, "message": "Community scan started"})
+
+@app.route("/api/community/topics", methods=["GET"])
+def community_topics_list():
+    from community_monitor import get_topics
+    return jsonify(get_topics())
+
+@app.route("/api/community/topics", methods=["POST"])
+def community_topics_add():
+    data = request.json or {}
+    topic = data.get("topic", "").strip()
+    if not topic:
+        return jsonify({"error": "Topic required"}), 400
+    from community_monitor import add_topic
+    add_topic(topic)
+    return jsonify({"ok": True})
+
+@app.route("/api/community/topics/<topic>", methods=["DELETE"])
+def community_topics_remove(topic):
+    from community_monitor import remove_topic
+    remove_topic(topic)
+    return jsonify({"ok": True})
+
+@app.route("/api/community/stats", methods=["GET"])
+def community_stats():
+    from community_monitor import get_stats
+    return jsonify(get_stats())
+
 if __name__ == "__main__":
     init_db()
+    try:
+        from community_monitor import init_community_db
+        init_community_db()
+    except Exception:
+        pass
     OBSIDIAN_INTERVIEWS.mkdir(parents=True, exist_ok=True)
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     print("\n🌍 Project Earth Dashboard\n   http://localhost:5515\n")

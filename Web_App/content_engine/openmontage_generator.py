@@ -290,10 +290,35 @@ def _trim_clip(input_path: str, duration_sec: int, output_path: str) -> bool:
         return False
 
 
-# ── VO narration (edge-tts, free) ─────────────────────────────────────────────
+# ── VO narration (Supertonic local / edge-tts fallback) ──────────────────────
 
-async def _generate_vo_block(text: str, output_mp3: Path, voice: str) -> bool:
-    """Generate a single VO block as an MP3 file using edge-tts."""
+SUPERTONIC_VOICE_MAP = {"en-US-GuyNeural": "M2", "en-US-AriaNeural": "F4", "en-US-DavisNeural": "M3"}
+
+
+def _generate_vo_block_supertonic(text: str, output_mp3: Path, voice: str) -> bool:
+    """Generate a VO block using Supertonic (local, offline, high quality)."""
+    try:
+        from supertonic import TTS as SupertonicTTS
+        tts = SupertonicTTS(auto_download=True)
+        voice_name = SUPERTONIC_VOICE_MAP.get(voice, "M2")
+        style = tts.get_voice_style(voice_name=voice_name)
+        wav, duration = tts.synthesize(text=text, lang="en", voice_style=style)
+        wav_path = output_mp3.with_suffix(".wav")
+        tts.save_audio(wav, str(wav_path))
+        subprocess.run([
+            "ffmpeg", "-y", "-i", str(wav_path),
+            "-codec:a", "libmp3lame", "-b:a", "128k",
+            str(output_mp3)
+        ], capture_output=True, timeout=30)
+        wav_path.unlink(missing_ok=True)
+        return output_mp3.exists() and output_mp3.stat().st_size > 0
+    except Exception as e:
+        print(f"  ⚠️  Supertonic error: {e}")
+        return False
+
+
+async def _generate_vo_block_edge(text: str, output_mp3: Path, voice: str) -> bool:
+    """Generate a VO block using edge-tts (cloud, free)."""
     try:
         import edge_tts
     except ImportError:
@@ -312,8 +337,12 @@ async def _generate_vo_block(text: str, output_mp3: Path, voice: str) -> bool:
         return False
 
 
-def generate_narration(package: ProductionPackage, audio_dir: Path, voice: str = "en-US-GuyNeural") -> list[str]:
-    """Generate all narration blocks as MP3s. Returns list of paths (in order)."""
+def generate_narration(package: ProductionPackage, audio_dir: Path, voice: str = "en-US-GuyNeural", engine: str = "supertonic") -> list[str]:
+    """Generate all narration blocks as MP3s. Returns list of paths (in order).
+    
+    Args:
+        engine: 'supertonic' (local, high quality) or 'edge-tts' (cloud fallback)
+    """
     audio_dir.mkdir(parents=True, exist_ok=True)
     paths: list[str] = []
 
@@ -325,7 +354,13 @@ def generate_narration(package: ProductionPackage, audio_dir: Path, voice: str =
             continue
 
         print(f"  🎙️  Generating VO {block.label}: {block.text[:60]}…")
-        ok = asyncio.run(_generate_vo_block(block.text, out, voice))
+        if engine == "supertonic":
+            ok = _generate_vo_block_supertonic(block.text, out, voice)
+            if not ok:
+                print("  ↩️  Falling back to edge-tts")
+                ok = asyncio.run(_generate_vo_block_edge(block.text, out, voice))
+        else:
+            ok = asyncio.run(_generate_vo_block_edge(block.text, out, voice))
         if ok:
             paths.append(str(out))
         else:
@@ -497,6 +532,7 @@ def generate_episode(
     voice: str = "en-US-GuyNeural",
     fetch_music: bool = True,
     assets_dir: Optional[str | Path] = None,
+    engine: str = "supertonic",
 ) -> dict:
     """
     Full pipeline: parse production package → fetch clips → generate VO →
@@ -577,7 +613,7 @@ def generate_episode(
     # 4. Generate VO narration
     print("\n🎙️   Generating voiceover narration…")
     audio_dir = assets_dir / "audio"
-    vo_paths = generate_narration(pkg, audio_dir, voice=voice)
+    vo_paths = generate_narration(pkg, audio_dir, voice=voice, engine=engine)
     full_vo = str(audio_dir / "vo_full.mp3")
     ok = concatenate_narration(vo_paths, Path(full_vo))
     if not ok:

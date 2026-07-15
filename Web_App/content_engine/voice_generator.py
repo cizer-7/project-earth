@@ -1,25 +1,63 @@
 """
 Step 3 — Voice Generator
-Two modes:
-  A) Edge-TTS neural narration (primary, free, no API key)
-  B) Original audio clip from YouTube (re-download + timestamp extraction)
+Three modes:
+  A) Supertonic neural narration (local, high quality, no API key)
+  B) Edge-TTS neural narration (fallback, free, requires internet)
+  C) Original audio clip from YouTube (re-download + timestamp extraction)
 """
 import asyncio
 import subprocess
 import re
+import wave
+import struct
 from pathlib import Path
 from .models import get_db
 
 OUTPUT_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth/Web_App/output/shorts")
 AUDIO_CACHE = Path("/Users/Gerard.Cizer/Documents/Project Earth/temp_audio")
 
-# ── Edge-TTS Voices ──────────────────────────────────────────────────────────
-VOICES = {
+# ── Voice Mappings ────────────────────────────────────────────────────────────
+# Supertonic voices (local, high quality)
+SUPERTONIC_VOICES = {
+    "en_authoritative": "M3",   # Polished, authoritative
+    "en_engaging": "F4",        # Bright, cheerful
+    "es_female": "F1",          # Calm
+    "es_male": "M2",            # Deep, robust
+}
+
+# Edge-TTS voices (cloud fallback)
+EDGE_TTS_VOICES = {
     "en_authoritative": "en-US-GuyNeural",
     "en_engaging": "en-US-AriaNeural",
     "es_female": "es-MX-DaliaNeural",
     "es_male": "es-ES-AlvaroNeural",
 }
+
+VOICES = EDGE_TTS_VOICES  # Default for backward compatibility
+
+
+def _wav_to_mp3(wav_path, mp3_path):
+    """Convert WAV to MP3 via ffmpeg."""
+    subprocess.run([
+        "ffmpeg", "-y", "-i", str(wav_path),
+        "-codec:a", "libmp3lame", "-b:a", "128k",
+        str(mp3_path)
+    ], capture_output=True, timeout=30)
+    wav_path.unlink(missing_ok=True)
+    return mp3_path
+
+
+def _generate_supertonic(text, output_mp3, voice_key="en_authoritative"):
+    """Generate TTS audio using Supertonic (local, offline)."""
+    from supertonic import TTS
+    tts = TTS(auto_download=True)
+    voice_name = SUPERTONIC_VOICES.get(voice_key, "M3")
+    style = tts.get_voice_style(voice_name=voice_name)
+    wav, duration = tts.synthesize(text=text, lang="en", voice_style=style)
+    # Save as WAV first, then convert to MP3
+    wav_path = output_mp3.with_suffix(".wav")
+    tts.save_audio(wav, str(wav_path))
+    return _wav_to_mp3(wav_path, output_mp3)
 
 
 async def _generate_tts(text, output_mp3, output_srt, voice="en-US-GuyNeural"):
@@ -41,8 +79,12 @@ async def _generate_tts(text, output_mp3, output_srt, voice="en-US-GuyNeural"):
         f.write(submaker.get_srt())
 
 
-def generate_tts_audio(hook_id, voice_key="en_authoritative"):
-    """Generate TTS audio for a hook's script."""
+def generate_tts_audio(hook_id, voice_key="en_authoritative", engine="supertonic"):
+    """Generate TTS audio for a hook's script.
+    
+    Args:
+        engine: 'supertonic' (local, high quality) or 'edge-tts' (cloud, has SRT support)
+    """
     conn = get_db()
     hook = conn.execute("SELECT * FROM video_candidates WHERE id = ?", (hook_id,)).fetchone()
     if not hook or not hook["script_text"]:
@@ -52,17 +94,26 @@ def generate_tts_audio(hook_id, voice_key="en_authoritative"):
     # Clean script text — remove section markers
     script = hook["script_text"]
     clean_text = re.sub(r'\[.*?\]\n', '', script).strip()
-    # Remove empty lines
     clean_text = re.sub(r'\n{2,}', '\n', clean_text)
 
     output_mp3 = OUTPUT_DIR / f"{hook_id}_voice.mp3"
     output_srt = OUTPUT_DIR / f"{hook_id}_subs.srt"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    voice = VOICES.get(voice_key, VOICES["en_authoritative"])
+    if engine == "supertonic":
+        try:
+            _generate_supertonic(clean_text, output_mp3, voice_key)
+            # Generate SRT via edge-tts as fallback (Supertonic lacks word timestamps)
+            edge_voice = EDGE_TTS_VOICES.get(voice_key, EDGE_TTS_VOICES["en_authoritative"])
+            asyncio.run(_generate_tts(clean_text, output_srt.with_suffix(".mp3"), output_srt, edge_voice))
+            output_srt.with_suffix(".mp3").unlink(missing_ok=True)
+        except Exception as e:
+            print(f"⚠️ Supertonic failed, falling back to edge-tts: {e}")
+            engine = "edge-tts"
 
-    # Run async TTS
-    asyncio.run(_generate_tts(clean_text, str(output_mp3), str(output_srt), voice))
+    if engine == "edge-tts":
+        edge_voice = EDGE_TTS_VOICES.get(voice_key, EDGE_TTS_VOICES["en_authoritative"])
+        asyncio.run(_generate_tts(clean_text, str(output_mp3), str(output_srt), edge_voice))
 
     # Update DB
     conn.execute("""
@@ -76,7 +127,7 @@ def generate_tts_audio(hook_id, voice_key="en_authoritative"):
     return {
         "audio": str(output_mp3),
         "subtitles": str(output_srt),
-        "mode": "tts"
+        "mode": f"tts_{engine}"
     }
 
 
