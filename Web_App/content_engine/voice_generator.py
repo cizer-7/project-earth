@@ -13,8 +13,10 @@ import struct
 from pathlib import Path
 from .models import get_db
 
-OUTPUT_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth/Web_App/output/shorts")
-AUDIO_CACHE = Path("/Users/Gerard.Cizer/Documents/Project Earth/temp_audio")
+import os as _os
+_BASE = Path(_os.environ.get("PROJECT_EARTH_DIR", Path(__file__).parent.parent.parent))
+OUTPUT_DIR = _BASE / "Web_App" / "output" / "shorts"
+AUDIO_CACHE = _BASE / "temp_audio"
 
 # ── Voice Mappings ────────────────────────────────────────────────────────────
 # Supertonic voices (local, high quality)

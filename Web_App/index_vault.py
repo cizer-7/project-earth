@@ -3,7 +3,8 @@ from pathlib import Path
 from rag_engine import get_engine
 import re
 
-BASE_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth")
+import os
+BASE_DIR = Path(os.environ.get("PROJECT_EARTH_DIR", Path(__file__).parent.parent))
 INTERVIEWS_DIR = BASE_DIR / "Interviews"
 
 def index_all():

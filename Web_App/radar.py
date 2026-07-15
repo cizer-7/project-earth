@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from anthropic import Anthropic
 
-BASE_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth")
+BASE_DIR = Path(os.environ.get("PROJECT_EARTH_DIR", Path(__file__).parent.parent))
 DB_PATH = BASE_DIR / "project_earth.db"
 
 def get_db():

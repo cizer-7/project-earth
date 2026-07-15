@@ -7,7 +7,7 @@ from datetime import datetime
 import re
 from rag_engine import get_engine
 
-BASE_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth")
+BASE_DIR = Path(os.environ.get("PROJECT_EARTH_DIR", Path(__file__).parent.parent))
 DB_PATH = BASE_DIR / "project_earth.db"
 OBSIDIAN_INTERVIEWS = BASE_DIR / "Interviews"
 CONFIG_PATH = BASE_DIR / "Web_App/notion_config.json"

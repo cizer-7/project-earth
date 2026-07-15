@@ -7,7 +7,9 @@ import re
 import subprocess
 from pathlib import Path
 
-OUTPUT_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth/Web_App/output/shorts")
+import os as _os
+_BASE = Path(_os.environ.get("PROJECT_EARTH_DIR", Path(__file__).parent.parent.parent))
+OUTPUT_DIR = _BASE / "Web_App" / "output" / "shorts"
 
 # ── ASS Subtitle Template ────────────────────────────────────────────────────
 ASS_HEADER = """[Script Info]

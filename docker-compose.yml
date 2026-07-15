@@ -1,0 +1,12 @@
+services:
+  web:
+    build: ./Web_App
+    ports:
+      - "5515:5515"
+    volumes:
+      - .:/data
+      - ./Web_App:/app
+    environment:
+      - PROJECT_EARTH_DIR=/data
+      - NOTION_TOKEN=${NOTION_TOKEN:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}

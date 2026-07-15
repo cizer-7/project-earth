@@ -41,7 +41,7 @@ try:
     print(f"URL: {new_db['url']}")
     
     # Save the ID to a config file for finalize_note.py to use
-    config_path = "/Users/Gerard.Cizer/Documents/Project Earth/Web_App/notion_config.json"
+    config_path = os.path.join(os.environ.get("PROJECT_EARTH_DIR", os.path.join(os.path.dirname(__file__), "..")), "Web_App", "notion_config.json")
     with open(config_path, "w") as f:
         json.dump({"DATABASE_ID": new_db['id']}, f)
     print(f"Config saved to {config_path}")

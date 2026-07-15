@@ -4,7 +4,8 @@ Database schema and helpers for the Content Monetization Engine.
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path("/Users/Gerard.Cizer/Documents/Project Earth/project_earth.db")
+import os
+DB_PATH = Path(os.environ.get("PROJECT_EARTH_DIR", Path(__file__).parent.parent.parent)) / "project_earth.db"
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)

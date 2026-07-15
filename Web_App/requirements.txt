@@ -1,0 +1,11 @@
+flask
+flask-cors
+chromadb
+sentence-transformers
+anthropic
+feedparser
+trafilatura
+PyMuPDF
+requests
+Pillow
+edge-tts

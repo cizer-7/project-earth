@@ -5,7 +5,7 @@ from anthropic import Anthropic
 from pathlib import Path
 import json
 
-BASE_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth")
+BASE_DIR = Path(os.environ.get("PROJECT_EARTH_DIR", Path(__file__).parent.parent))
 VECTOR_DIR = BASE_DIR / "Web_App/vectorstore"
 
 class RAGEngine:

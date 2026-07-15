@@ -9,7 +9,8 @@ from pathlib import Path
 from datetime import datetime
 from .models import get_db
 
-INTERVIEWS_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth/Interviews")
+import os as _os
+INTERVIEWS_DIR = Path(_os.environ.get("PROJECT_EARTH_DIR", Path(__file__).parent.parent.parent)) / "Interviews"
 
 # ── Viral Scoring Weights ────────────────────────────────────────────────────
 
