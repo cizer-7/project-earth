@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>⚔️ Las 7 Islas — RPG</title>
+<style>
+  :root{
+    --ui-bg:#f8f8e8; --ui-border:#384058; --ui-text:#202840;
+    --hp:#58c858; --hp-mid:#e8b020; --hp-low:#e85050;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%; background:#10141f; overflow:hidden;
+    font-family:"Courier New",monospace; touch-action:none;}
+  #wrap{display:flex; flex-direction:column; align-items:center; justify-content:center;
+    height:100%; gap:6px;}
+  canvas{image-rendering:pixelated; image-rendering:crisp-edges;}
+  #game{border:4px solid #2a3148; border-radius:6px; background:#000;
+    max-width:98vw; max-height:74vh; width:auto; height:auto;}
+  .dlgbox{position:absolute; left:50%; transform:translateX(-50%);
+    width:min(560px,94vw); background:var(--ui-bg); color:var(--ui-text);
+    border:4px solid var(--ui-border); border-radius:8px; padding:10px 14px;
+    font-size:15px; font-weight:bold; line-height:1.45; z-index:30; box-shadow:0 4px 0 rgba(0,0,0,.4);}
+  #dialog{bottom:120px;}
+  #dialog .next{position:absolute; right:10px; bottom:4px; animation:blink 1s infinite;}
+  @keyframes blink{50%{opacity:0;}}
+  #modal{position:fixed; inset:0; background:rgba(8,10,18,.75); z-index:40;
+    display:flex; align-items:center; justify-content:center;}
+  #modal .inner{background:var(--ui-bg); color:var(--ui-text); border:4px solid var(--ui-border);
+    border-radius:10px; padding:16px; width:min(640px,94vw); max-height:88vh; overflow-y:auto;}
+  #modal h2{font-size:17px; margin-bottom:8px;}
+  #modal button{display:block; width:100%; text-align:left; background:#fff;
+    border:2px solid var(--ui-border); border-radius:6px; padding:8px 10px; margin:4px 0;
+    font-family:inherit; font-weight:bold; font-size:14px; color:var(--ui-text); cursor:pointer;}
+  #modal button:hover{background:#ffe9a8;}
+  #modal button:disabled{opacity:.45; cursor:not-allowed;}
+  #modal .row2{display:grid; grid-template-columns:1fr 1fr; gap:4px;}
+  #modal .small{font-weight:normal; font-size:12px; color:#5a6070;}
+  #battle{position:fixed; inset:0; z-index:50; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; background:#10141f;}
+  #bcanvas{max-width:96vw; max-height:60vh; border:4px solid #2a3148; border-radius:6px;}
+  #bui{width:min(660px,96vw); margin-top:6px;}
+  .bpanel{background:var(--ui-bg); border:4px solid var(--ui-border); border-radius:8px;
+    padding:10px; color:var(--ui-text); font-weight:bold;}
+  #bmsg{min-height:52px; font-size:15px; line-height:1.4;}
+  .bgrid{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px;}
+  .bgrid button{font-family:inherit; font-weight:bold; font-size:15px; padding:10px;
+    background:#fff; color:var(--ui-text); border:3px solid var(--ui-border); border-radius:8px; cursor:pointer;}
+  .bgrid button:hover{background:#ffe9a8;}
+  .bgrid button:disabled{opacity:.4; cursor:not-allowed;}
+  .bgrid button .sub{display:block; font-size:11px; font-weight:normal; color:#5a6070;}
+  #touch{display:flex; gap:30px; align-items:center; user-select:none; -webkit-user-select:none;}
+  #dpad{display:grid; grid-template-columns:repeat(3,48px); grid-template-rows:repeat(3,48px);}
+  .tbtn{background:#2a3148; color:#cdd6ee; border:2px solid #46507a; border-radius:10px;
+    font-size:20px; display:flex; align-items:center; justify-content:center; cursor:pointer;}
+  .tbtn:active{background:#46507a;}
+  #abtn{width:64px; height:64px; border-radius:50%; font-size:18px; font-weight:bold;}
+  @media (min-width:900px) and (hover:hover){ #touch{opacity:.5;} }
+  #hud{color:#cdd6ee; font-size:13px; font-family:monospace; text-align:center;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud"></div>
+  <canvas id="game" width="960" height="704"></canvas>
+  <div id="touch">
+    <div id="dpad">
+      <div></div><div class="tbtn" data-k="ArrowUp">▲</div><div></div>
+      <div class="tbtn" data-k="ArrowLeft">◀</div><div></div><div class="tbtn" data-k="ArrowRight">▶</div>
+      <div></div><div class="tbtn" data-k="ArrowDown">▼</div><div></div>
+    </div>
+    <div class="tbtn" id="abtn" data-k="z">A</div>
+    <div class="tbtn" style="width:64px;height:40px" data-k="Enter">MENÚ</div>
+  </div>
+</div>
+<div id="dialog" class="dlgbox" style="display:none"></div>
+<div id="modal" style="display:none"><div class="inner" id="modalInner"></div></div>
+<div id="battle" style="display:none">
+  <canvas id="bcanvas" width="960" height="576"></canvas>
+  <div id="bui">
+    <div class="bpanel" id="bmsg"></div>
+    <div class="bgrid" id="bbtns"></div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ================================================================
+   DATOS — sistema de combate intacto
+================================================================ */
+const TYPE_ICON = {Fuerza:"💪",Velocidad:"💨",Energia:"⚡",Mistico:"🔮",Defensa:"🛡️",Legendario:"🌟"};
+const STRONG = {Fuerza:"Defensa",Velocidad:"Energia",Energia:"Mistico",Mistico:"Fuerza",Defensa:"Velocidad"};
+const WEAK   = {Fuerza:"Mistico",Velocidad:"Defensa",Energia:"Velocidad",Mistico:"Energia",Defensa:"Fuerza"};
+const MOVES = {
+  "Golpe Directo":["Fuerza",40,25],"Combo de Puños":["Fuerza",55,20],"Patada Giratoria":["Fuerza",65,15],
+  "Puño Demoledor":["Fuerza",85,10],"Hadouken Definitivo":["Fuerza",110,5],"Puño del Demonio":["Fuerza",110,5],
+  "Furia de Esparta":["Fuerza",115,5],
+  "Ataque Rápido":["Velocidad",40,25],"Ráfaga de Golpes":["Velocidad",55,20],"Corte Veloz":["Velocidad",70,15],
+  "Paso Sombra":["Velocidad",85,10],"Corte de Tres Espadas":["Velocidad",110,5],
+  "Onda de Energía":["Energia",45,25],"Rayo Cargado":["Energia",60,18],"Kamehameha":["Energia",90,8],
+  "Visión de Calor":["Energia",110,5],"Death Ball":["Energia",120,5],
+  "Pulso Mental":["Mistico",45,25],"Hechizo Arcano":["Mistico",60,18],"Avada Kedavra":["Mistico",95,6],
+  "Chidori Oscuro":["Mistico",110,5],
+  "Embestida Escudo":["Defensa",45,25],"Contraataque":["Defensa",70,12],
+  "Golpe Serio":["Legendario",150,3],"Guantelete del Infinito":["Legendario",140,3],
+  "Gear 5: Bajrang Gun":["Legendario",140,3],"Estado Avatar":["Legendario",135,4],"Ultra Instinto":["Legendario",145,3],
+};
+const BASIC = {Fuerza:["Golpe Directo","Combo de Puños","Patada Giratoria"],
+  Velocidad:["Ataque Rápido","Ráfaga de Golpes","Corte Veloz"],
+  Energia:["Onda de Energía","Rayo Cargado","Kamehameha"],
+  Mistico:["Pulso Mental","Hechizo Arcano","Avada Kedavra"],
+  Defensa:["Embestida Escudo","Contraataque","Golpe Directo"]};
+const ADV = {Fuerza:"Puño Demoledor",Velocidad:"Paso Sombra",Energia:"Kamehameha",Mistico:"Avada Kedavra",Defensa:"Contraataque"};
+const CHARS = {
+  "Lara Croft":["Velocidad",14,11,46,"starter",{learn:{12:"Paso Sombra"}}],
+  "Saitama":["Fuerza",17,9,44,"starter",{learn:{30:"Golpe Serio"}}],
+  "Nina Williams":["Velocidad",15,10,45,"starter",{learn:{14:"Paso Sombra"}}],
+  "Spiderman":["Velocidad",13,12,48,"starter",{learn:{10:"Corte Veloz",18:"Paso Sombra"}}],
+  "Aloy":["Velocidad",12,10,42,"A",{}],
+  "Snake":["Velocidad",12,11,44,"A",{}],
+  "Zelda":["Mistico",12,11,42,"A",{}],
+  "Paul Phoenix":["Fuerza",14,9,44,"A",{}],
+  "Chun-Li":["Velocidad",13,10,42,"A",{}],
+  "Ken Masters":["Fuerza",13,10,43,"A",{}],
+  "Harry Potter":["Mistico",13,10,42,"A",{learn:{22:"Avada Kedavra"}}],
+  "Android 18":["Energia",14,11,46,"A",{}],
+  "Goku":["Energia",16,12,52,"B",{isla:2,learn:{16:"Kamehameha",40:"Ultra Instinto"},
+    evos:[["Goku SSJ2",18],["Goku SSJ3",26],["Goku SSJ Blue",34],["Goku Ultra Instinto",42]]}],
+  "Vegeta":["Energia",16,11,50,"B",{isla:3,learn:{18:"Kamehameha"},evos:[["Vegeta SSJ2",20],["Vegeta SSJ Blue",32]]}],
+  "Naruto Uzumaki":["Mistico",15,11,50,"B",{isla:4,learn:{15:"Paso Sombra"},evos:[["Naruto Modo Sabio",22],["Naruto Modo Kurama",34]]}],
+  "Geralt de Rivia":["Fuerza",15,12,52,"B",{isla:5,learn:{20:"Puño Demoledor"}}],
+  "The Hulk":["Fuerza",17,13,58,"B",{isla:6,learn:{20:"Puño Demoledor"},evos:[["World Breaker Hulk",30]]}],
+  "Ryu":["Fuerza",16,12,55,"D",{isla:1,top:"Hadouken Definitivo",bola:"🔴 Bola Roja"}],
+  "Jin Kazama":["Fuerza",17,13,60,"D",{isla:2,top:"Puño del Demonio",bola:"🔵 Bola Azul"}],
+  "Roronoa Zoro":["Velocidad",18,13,65,"D",{isla:3,top:"Corte de Tres Espadas",bola:"🟢 Bola Verde"}],
+  "Sasuke Uchiha":["Mistico",19,14,70,"D",{isla:4,top:"Chidori Oscuro",bola:"🟣 Bola Morada",
+    evos:[["Sasuke Mangekyō",25],["Sasuke Rinnegan",38]]}],
+  "Kratos":["Fuerza",20,15,78,"D",{isla:5,top:"Furia de Esparta",bola:"🟠 Bola Naranja"}],
+  "Superman":["Energia",21,16,85,"D",{isla:6,top:"Visión de Calor",bola:"🟡 Bola Amarilla"}],
+  "Freezer":["Energia",23,17,95,"D",{isla:7,top:"Death Ball",bola:"⚫ Bola Negra",evos:[["Golden Freezer",35]]}],
+  "Broly":["Fuerza",22,14,90,"E",{req:[2,0,15],sig:"Puño Demoledor"}],
+  "Bruce Lee":["Velocidad",21,13,80,"E",{req:[3,3000,0],sig:"Paso Sombra"}],
+  "Mike Tyson":["Fuerza",21,13,82,"E",{req:[3,3000,0],sig:"Puño Demoledor"}],
+  "Aang":["Mistico",20,15,85,"E",{req:[4,0,25],sig:"Estado Avatar"}],
+  "Luffy D. Monkey":["Fuerza",22,14,88,"E",{req:[5,5000,0],sig:"Gear 5: Bajrang Gun",evos:[["Luffy Gear 4",28],["Luffy Gear 5",40]]}],
+  "Voldemort":["Mistico",23,14,88,"E",{req:[5,0,30],sig:"Avada Kedavra"}],
+  "Thanos":["Fuerza",24,17,100,"E",{req:[6,10000,0],sig:"Guantelete del Infinito"}],
+};
+const STARTERS = ["Lara Croft","Saitama","Nina Williams","Spiderman"];
+const STREET = Object.keys(CHARS).filter(n=>CHARS[n][4]==="A");
+const RARES = [
+  ["Sonic","¡Sonic pasa zumbando! +2 ATK para todo el equipo."],
+  ["Pikachu","¡Pikachu! ⚡ PP de todos restaurados."],
+  ["Dende","Dende cura a todo el equipo al máximo."],
+  ["Popeye","Popeye comparte espinacas: +3 ATK para tu activo."],
+  ["Capitán América","El Capi te entrena: +3 DEF para tu activo."],
+];
+const ISLAS = [
+  {n:1,nombre:"Isla Dojo",lider:"Ryu",lvl:[3,6],tint:null},
+  {n:2,nombre:"Isla Mishima",lider:"Jin Kazama",lvl:[7,11],tint:"rgba(80,60,140,.10)"},
+  {n:3,nombre:"Isla Grand Line",lider:"Roronoa Zoro",lvl:[12,16],tint:"rgba(20,120,160,.10)"},
+  {n:4,nombre:"Isla Konoha",lider:"Sasuke Uchiha",lvl:[17,22],tint:"rgba(180,120,20,.10)"},
+  {n:5,nombre:"Isla Esparta",lider:"Kratos",lvl:[23,28],tint:"rgba(160,40,30,.12)"},
+  {n:6,nombre:"Isla Metrópolis",lider:"Superman",lvl:[29,35],tint:"rgba(60,60,80,.14)"},
+  {n:7,nombre:"Isla nº7 — Ultimate Gym",lider:"Freezer",lvl:[36,42],tint:"rgba(120,20,160,.14)"},
+];
+const ITEMS = {
+  "Poción 10":{heal:10,precio:50},"Poción 20":{heal:20,precio:90},"Poción 50":{heal:50,precio:200},
+  "Poción 100":{heal:100,precio:350},"Poción 200":{heal:200,precio:600},"Poción FULL":{heal:9999,precio:1000},
+  "Restaurador PP":{pp:15,precio:150},
+  "Vuelo":{key:true,precio:0},"Bicicleta":{key:true,precio:0},
+};
+function newFighter(name,lvl,displayName){
+  const [type,atk,def,hp] = CHARS[name];
+  const f = {base:name,name:displayName||name,type,lvl,
+    atk:atk+Math.floor(lvl*1.5),def:def+Math.floor(lvl*1.2),
+    maxhp:hp+lvl*6,moves:{},xp:0};
+  f.hp=f.maxhp;
+  BASIC[type==="Legendario"?"Fuerza":type].forEach(m=>f.moves[m]=MOVES[m][2]);
+  const meta=CHARS[name][5];
+  if(meta.learn) for(const [lv,mv] of Object.entries(meta.learn))
+    if(lvl>=+lv && Object.keys(f.moves).length<4) f.moves[mv]=MOVES[mv][2];
+  if(meta.sig && lvl>=20){const ms=Object.keys(f.moves); if(ms.length>=4) delete f.moves[ms[0]]; f.moves[meta.sig]=MOVES[meta.sig][2];}
+  if(meta.evos) for(const [en,el] of meta.evos) if(lvl>=el) f.name=en;
+  return f;
+}
+const xpNeeded = lvl => 25+lvl*15;
+function effectiveness(mt,dt){ if(mt==="Legendario")return 1.2; if(STRONG[mt]===dt)return 1.5; if(WEAK[mt]===dt)return .5; return 1; }
+function calcDamage(att,def,move){
+  const [t,pow]=MOVES[move]; const eff=effectiveness(t,def.type);
+  return {dmg:Math.max(1,Math.round(pow*(att.atk/def.def)*eff*(0.85+Math.random()*0.15)*0.45)),eff};
+}
+let S=null;
+function defaultState(starter){
+  return {team:[newFighter(starter,5)],pokedex:[starter],active:0,
+    dinero:300,bolas:[],islaActual:1,lideresVencidos:[],reclutados:[],rarosVistos:[],
+    bag:{"Poción 20":2,"Restaurador PP":1},discos:0,deseo:null,messiVencido:false,
+    gymProgress:{},px:14,py:13};
+}
+function save(){ if(S) localStorage.setItem("islas7v2",JSON.stringify({...S,px:player.tx,py:player.ty})); }
+function load(){ const d=localStorage.getItem("islas7v2"); if(!d)return false; S=JSON.parse(d); return true; }
+
+/* ================================================================
+   FICHAS VISUALES — avatares reconocibles por personaje
+   hair: spiky|spikyTall|bald|short|long|braid|buns|ponytail|bob|
+         messy|flattop|strawhat|bandana|dome|arrow|mohawk|widepeak
+================================================================ */
+const SK={pale:"#f4d8c0",tan:"#eebf92",brown:"#b07848",green:"#5fae57",purple:"#9d6db5",white:"#e8e6f2",grey:"#cfd2da"};
+const LOOKS={
+  "Goku":          {skin:SK.tan,hair:"spikyTall",hairC:"#16161c",top:"#f08018",top2:"#2858c8",bot:"#f08018",belt:"#2858c8",wrist:"#2858c8",boots:"#20254a"},
+  "Vegeta":        {skin:SK.tan,hair:"widepeak",hairC:"#16161c",top:"#2040b8",top2:"#e8e8f0",bot:"#2040b8",glove:"#fff",boots:"#fff",armor:true},
+  "Saitama":       {skin:SK.tan,hair:"bald",top:"#f5d020",top2:"#f5d020",bot:"#f5d020",cape:"#f8f8f4",glove:"#d02020",belt:"#202020",boots:"#d02020"},
+  "Lara Croft":    {skin:SK.tan,hair:"braid",hairC:"#6a4520",top:"#2e8f8a",bot:"#7a5530",belt:"#3a2a18",boots:"#5a4020",holster:true},
+  "Nina Williams": {skin:SK.pale,hair:"ponytail",hairC:"#e8cf76",top:"#7a3fae",bot:"#7a3fae",glove:"#5a2f8e",boots:"#3a2058"},
+  "Spiderman":     {skin:SK.tan,hair:"mask",maskC:"#d22020",top:"#d22020",top2:"#2040a0",bot:"#2040a0",boots:"#d22020",web:true,bigeyes:true},
+  "Aloy":          {skin:SK.pale,hair:"long",hairC:"#c8542a",top:"#6a5a40",top2:"#8a7050",bot:"#54442e",fur:true,boots:"#3a2e1e"},
+  "Snake":         {skin:SK.tan,hair:"bandana",hairC:"#5a4530",bandC:"#444c55",top:"#566069",bot:"#444c55",belt:"#2a2e33",boots:"#23262b"},
+  "Zelda":         {skin:SK.pale,hair:"long",hairC:"#e8cf76",top:"#e8e2f5",top2:"#7a5fae",bot:"#e8e2f5",dress:true,tiara:true,boots:"#caa84a"},
+  "Paul Phoenix":  {skin:SK.pale,hair:"flattop",hairC:"#f0dc80",top:"#d02828",bot:"#d02828",belt:"#16161c",boots:"#16161c"},
+  "Chun-Li":       {skin:SK.pale,hair:"buns",hairC:"#22181a",top:"#2858c8",bot:"#2858c8",dress:true,sash:"#e8c040",boots:"#f0f0f0"},
+  "Ken Masters":   {skin:SK.tan,hair:"messy",hairC:"#f0dc80",top:"#d02828",bot:"#d02828",belt:"#3a2a18",gi:true,boots:"#0000"},
+  "Harry Potter":  {skin:SK.pale,hair:"messy",hairC:"#26201c",top:"#3a3f4c",bot:"#3a3f4c",robe:true,glasses:true,scarf:"#8c2230",boots:"#26201c"},
+  "Android 18":    {skin:SK.pale,hair:"bob",hairC:"#e8cf76",top:"#3858a8",top2:"#202840",bot:"#3858a8",belt:"#5a3a20",boots:"#3a3040"},
+  "Naruto Uzumaki":{skin:SK.tan,hair:"spiky",hairC:"#f0c828",top:"#f08018",top2:"#16161c",bot:"#f08018",band:"#2a3a55",boots:"#2a3a55"},
+  "Sasuke Uchiha": {skin:SK.pale,hair:"spiky",hairC:"#1c2030",top:"#2a3550",top2:"#e8e8f0",bot:"#2a3550",band:"#2a3a55",boots:"#1c2030"},
+  "Geralt de Rivia":{skin:SK.pale,hair:"long",hairC:"#dcdcdc",top:"#3a3530",top2:"#55504a",bot:"#2a2620",armor:true,sword:true,boots:"#1c1916"},
+  "The Hulk":      {skin:SK.green,hair:"short",hairC:"#173a18",top:SK.green,bot:"#6a3fae",big:true,boots:"#0000",shirtless:true},
+  "Ryu":           {skin:SK.tan,hair:"short",hairC:"#26201c",top:"#eceadf",bot:"#eceadf",band:"#d02020",gi:true,belt:"#16161c",boots:"#0000"},
+  "Jin Kazama":    {skin:SK.tan,hair:"spiky",hairC:"#16161c",top:SK.tan,bot:"#d8d8e2",glove:"#d02020",flame:true,boots:"#16161c",shirtless:true},
+  "Roronoa Zoro":  {skin:SK.tan,hair:"short",hairC:"#3f9e4f",top:"#2a7a48",bot:"#16161c",sash:"#902838",sword:true,boots:"#16161c"},
+  "Kratos":        {skin:SK.grey,hair:"bald",top:SK.grey,bot:"#7a3020",stripe:"#c83820",beard:"#7a4530",shirtless:true,boots:"#5a3322"},
+  "Superman":      {skin:SK.pale,hair:"short",hairC:"#16161c",top:"#2050c8",bot:"#2050c8",cape:"#d02020",belt:"#e8c040",emblem:"S",boots:"#d02020"},
+  "Freezer":       {skin:SK.white,hair:"dome",domeC:"#8a3fae",top:SK.white,bot:SK.white,shoulder:"#8a3fae",tail:true,boots:"#8a3fae"},
+  "Broly":         {skin:SK.tan,hair:"spikyTall",hairC:"#3f7e4f",top:SK.tan,bot:"#c83820",belt:"#e8c040",big:true,shirtless:true,boots:"#e8c040"},
+  "Bruce Lee":     {skin:SK.tan,hair:"short",hairC:"#16161c",top:"#f5d020",top2:"#16161c",bot:"#f5d020",track:true,boots:"#16161c"},
+  "Mike Tyson":    {skin:SK.brown,hair:"short",hairC:"#16161c",top:SK.brown,bot:"#16161c",glove:"#d02020",shirtless:true,boots:"#16161c"},
+  "Aang":          {skin:SK.pale,hair:"arrow",arrowC:"#3868c8",top:"#f0a030",top2:"#c87820",bot:"#f0a030",robe:true,boots:"#0000"},
+  "Luffy D. Monkey":{skin:SK.tan,hair:"strawhat",hairC:"#16161c",hatC:"#e8c860",hatB:"#c83820",top:"#c82828",bot:"#3868c8",sandals:true,boots:"#0000"},
+  "Voldemort":     {skin:"#e8e8e2",hair:"bald",top:"#23262b",bot:"#23262b",robe:true,noseless:true,boots:"#16161c"},
+  "Thanos":        {skin:SK.purple,hair:"bald",top:"#e8c040",top2:"#3a3f6c",bot:"#3a3f6c",armor:true,big:true,chin:true,boots:"#e8c040"},
+  "Messi":         {skin:SK.tan,hair:"short",hairC:"#3a2a18",top:"#78c8f0",top2:"#f0f0f0",bot:"#16161c",stripes:true,beard:"#3a2a18",num:"10",boots:"#16161c"},
+};
+const FALLBACK_COLORS=["#e85050","#4878f0","#48a848","#e8a020","#9858d8","#e858a8"];
+function hashName(n){ let h=0; for(const c of n) h=(h*31+c.charCodeAt(0))&0xffff; return h; }
+function getLook(base,display){
+  let L = LOOKS[base];
+  if(!L){ const h=hashName(base);
+    L={skin:SK.tan,hair:"short",hairC:"#26201c",top:FALLBACK_COLORS[h%6],bot:FALLBACK_COLORS[(h>>3)%6],boots:"#26201c"}; }
+  L={...L};
+  const d=display||base;
+  if(/SSJ2|SSJ3|Modo Sabio|Gear 4/.test(d)) L.hairC="#f5d020", L.aura="#ffe680";
+  if(/SSJ Blue/.test(d)) L.hairC="#48b8f0", L.aura="#a8e0ff";
+  if(/Ultra Instinto/.test(d)) L.hairC="#c8ccd8", L.aura="#e8eaf2";
+  if(/Golden Freezer/.test(d)) L.skin="#e8c040", L.top="#e8c040", L.bot="#e8c040", L.aura="#ffe680";
+  if(/Gear 5/.test(d)) L.hairC="#f0f0f0", L.top="#f0f0f0", L.aura="#fff";
+  if(/Kurama/.test(d)) L.top="#f0a030", L.aura="#ffc060";
+  if(/Mangekyō|Rinnegan/.test(d)) L.aura="#b080e0";
+  if(/World Breaker/.test(d)) L.aura="#80e080";
+  return L;
+}
+
+/* ----- dibuja un avatar 24×32 px (alta densidad) ----- */
+function rect(g,x,y,w,h,c){ if(!c||c==="#0000")return; g.fillStyle=c; g.fillRect(x,y,w,h); }
+function shade(c,f){ // oscurece/aclara un color hex
+  const n=parseInt(c.slice(1),16);
+  const r=Math.min(255,Math.max(0,((n>>16)&255)*f)),
+        gg=Math.min(255,Math.max(0,((n>>8)&255)*f)),
+        b=Math.min(255,Math.max(0,(n&255)*f));
+  return `rgb(${r|0},${gg|0},${b|0})`;
+}
+function drawAvatar(g,L,dir,frame){
+  // dir: 0=frente 1=espalda 2=izq 3=dcha · frame 0..3 (0,2 reposo)
+  g.clearRect(0,0,24,32);
+  const flip = dir===2;
+  if(flip){ g.save(); g.translate(24,0); g.scale(-1,1); }
+  const side = dir===2||dir===3;
+  const back = dir===1;
+  const legOff = frame===1?1:frame===3?-1:0;
+  const big=L.big?1:0;
+  // ---- capa (detrás de frente; delante si espalda se dibuja luego) ----
+  if(L.cape&&!back){ rect(g,5-big,12,14+big*2,14,L.cape); rect(g,5-big,24,14+big*2,2,shade(L.cape,.8)); }
+  // ---- piernas ----
+  const lY=23;
+  rect(g,8-big,lY+(side?0:legOff),3+big,6,L.bot);
+  rect(g,13,lY+(side?0:-legOff),3+big,6,L.bot);
+  rect(g,8-big,lY,8+big*2,1,shade(L.bot,.78)); // sombra cadera
+  // botas / pies
+  const bootC = L.boots&&L.boots!=="#0000"?L.boots:shade(L.bot,.6);
+  rect(g,8-big,29+(side?0:legOff>0?1:0),3+big,2,bootC);
+  rect(g,13,29+(side?0:legOff<0?1:0),3+big,2,bootC);
+  if(L.flame){ rect(g,13,24,3,3,"#e8a020"); rect(g,14,25,1,2,"#d02020"); }
+  // ---- torso ----
+  const tY=12, tH=11;
+  rect(g,7-big,tY,10+big*2,tH,L.top);
+  rect(g,7-big,tY,2,tH,shade(L.top,.82));            // sombreado lateral
+  rect(g,15+big,tY,2,tH,shade(L.top,1.12));          // luz lateral
+  if(L.gi){ rect(g,10,tY,1,8,shade(L.top,.7)); rect(g,13,tY,1,8,shade(L.top,.7)); rect(g,9,tY,2,8,L.skin); }
+  if(L.top2&&!L.shirtless){ rect(g,9,tY+2,6,4,L.top2); }
+  if(L.armor){ rect(g,7-big,tY,10+big*2,3,shade(L.top,1.25)); rect(g,9,tY+1,6,1,"#fff8"); }
+  if(L.stripes){ for(let i=0;i<3;i++) rect(g,8+i*3,tY,2,tH,L.top2); }
+  if(L.emblem&&!back){ rect(g,10,tY+2,4,4,"#e8c040"); g.fillStyle="#d02020"; g.font="bold 4px monospace"; g.fillText("S",10.5,tY+5.5); }
+  if(L.web&&!back){ g.strokeStyle=shade(L.top,.6); g.lineWidth=.5;
+    g.beginPath(); g.moveTo(12,tY); g.lineTo(12,tY+6); g.moveTo(8,tY+3); g.lineTo(16,tY+3); g.stroke(); }
+  if(L.belt) rect(g,7-big,tY+tH-1,10+big*2,2,L.belt);
+  if(L.sash) rect(g,7-big,tY+tH-2,10+big*2,2,L.sash);
+  if(L.scarf){ rect(g,8,tY,8,2,L.scarf); rect(g,9,tY+2,2,4,"#e8c040"); }
+  if(L.fur) rect(g,7,tY,10,2,"#d8c8a8");
+  // ---- brazos ----
+  const armC=L.shirtless||L.dress?L.skin:(L.gi?L.skin:L.top);
+  rect(g,4-big*2,tY+1,3+big,8,armC); rect(g,17+big,tY+1,3+big,8,armC);
+  rect(g,4-big*2,tY+1,1,8,shade(armC,.8));
+  // manos / guantes
+  const handC=L.glove||L.skin;
+  rect(g,4-big*2,tY+8,3+big,3,handC); rect(g,17+big,tY+8,3+big,3,handC);
+  if(L.wrist){ rect(g,4-big*2,tY+7,3+big,2,L.wrist); rect(g,17+big,tY+7,3+big,2,L.wrist); }
+  if(L.dress){ rect(g,7-big,tY+8,10+big*2,9,L.top); rect(g,7-big,tY+15,10+big*2,2,shade(L.top,.85)); }
+  if(L.robe){ rect(g,6,tY+6,12,12,L.top); rect(g,6,tY+16,12,2,shade(L.top,.8)); }
+  if(L.sword&&!back){ rect(g,19,tY-3,1,12,"#c8ccd8"); rect(g,18,tY+8,3,2,"#7a5530"); }
+  if(L.holster){ rect(g,7,tY+9,2,3,"#3a2a18"); rect(g,15,tY+9,2,3,"#3a2a18"); }
+  if(L.tail&&!back){ rect(g,17,tY+9,5,2,L.skin); rect(g,21,tY+7,2,3,L.skin); }
+  // ---- cabeza ----
+  const hX=7,hY=2,hW=10,hH=10;
+  rect(g,hX,hY,hW,hH,L.hair==="mask"?L.maskC:L.skin);
+  rect(g,hX,hY+hH-1,hW,1,shade(L.hair==="mask"?L.maskC:L.skin,.85));
+  if(!back&&L.hair!=="mask"){
+    // cara
+    const eY=hY+5;
+    if(side){ rect(g,hX+2,eY,1.5,2,"#1c1c28"); }
+    else { rect(g,hX+2,eY,2,2,"#1c1c28"); rect(g,hX+6,eY,2,2,"#1c1c28");
+           rect(g,hX+2,eY,2,1,"#ffffff60"); rect(g,hX+6,eY,2,1,"#ffffff60"); }
+    if(L.glasses){ g.strokeStyle="#16161c"; g.lineWidth=.7;
+      g.strokeRect(hX+1.5,eY-.5,3,3); g.strokeRect(hX+5.5,eY-.5,3,3); }
+    if(!L.noseless&&!side) rect(g,hX+4,eY+2,1,1,shade(L.skin,.8));
+    if(L.beard){ rect(g,hX+1,eY+3,hW-2,2,L.beard); rect(g,hX+3,eY+2,4,1,L.beard); }
+    if(L.chin) rect(g,hX+2,eY+3,6,2,shade(L.skin,.85));
+    if(L.stripe) rect(g,hX+6,hY,2,hH,L.stripe);
+  }
+  if(L.hair==="mask"&&!back){
+    // ojos grandes de Spiderman
+    rect(g,hX+1,hY+4,3,3,"#f0f0f0"); rect(g,hX+6,hY+4,3,3,"#f0f0f0");
+    g.strokeStyle=shade(L.maskC,.6); g.lineWidth=.4;
+    for(let i=0;i<3;i++){ g.beginPath(); g.moveTo(hX,hY+2+i*3); g.lineTo(hX+hW,hY+2+i*3); g.stroke(); }
+  }
+  // ---- pelo / casco ----
+  const hc=L.hairC;
+  switch(L.hair){
+    case "bald": rect(g,hX,hY,hW,2,shade(L.skin,1.1)); break;
+    case "short": rect(g,hX,hY,hW,3,hc); rect(g,hX,hY,1,5,hc); rect(g,hX+hW-1,hY,1,5,hc); break;
+    case "messy": rect(g,hX,hY,hW,3,hc); rect(g,hX-1,hY+1,2,4,hc); rect(g,hX+hW-1,hY+1,2,4,hc);
+      rect(g,hX+2,hY-1,2,2,hc); rect(g,hX+6,hY-1,2,2,hc); break;
+    case "spiky": for(let i=0;i<5;i++) rect(g,hX+i*2,hY-2-(i%2),2,4+(i%2),hc);
+      rect(g,hX,hY,hW,2,hc); rect(g,hX,hY,1,4,hc); rect(g,hX+hW-1,hY,1,4,hc); break;
+    case "spikyTall": for(let i=0;i<5;i++) rect(g,hX+i*2,hY-4+(i%2)*-1,2,6,hc);
+      rect(g,hX,hY,hW,3,hc); rect(g,hX-1,hY,2,5,hc); rect(g,hX+hW-1,hY,2,5,hc); break;
+    case "widepeak": rect(g,hX,hY-3,2,4,hc); rect(g,hX+hW-2,hY-3,2,4,hc);
+      rect(g,hX+2,hY-4,hW-4,4,hc); rect(g,hX+4,hY-5,2,2,hc); rect(g,hX,hY,hW,2,hc); break;
+    case "long": rect(g,hX,hY,hW,3,hc); rect(g,hX-1,hY+1,2,9,hc); rect(g,hX+hW-1,hY+1,2,9,hc);
+      if(back) rect(g,hX,hY,hW,9,hc); break;
+    case "braid": rect(g,hX,hY,hW,3,hc); rect(g,hX,hY,1,5,hc); rect(g,hX+hW-1,hY,1,5,hc);
+      rect(g,hX+hW,hY+3,1.5,9,hc); break;
+    case "ponytail": rect(g,hX,hY,hW,3,hc); rect(g,hX,hY,1,4,hc); rect(g,hX+hW-1,hY,1,4,hc);
+      rect(g,hX+hW-1,hY+2,2,10,hc); break;
+    case "bob": rect(g,hX,hY,hW,4,hc); rect(g,hX-1,hY+1,2,7,hc); rect(g,hX+hW-1,hY+1,2,7,hc); break;
+    case "buns": rect(g,hX,hY,hW,3,hc); rect(g,hX-2,hY,3,3,hc); rect(g,hX+hW-1,hY,3,3,hc);
+      rect(g,hX-2,hY,3,1,"#e8c040"); rect(g,hX+hW-1,hY,3,1,"#e8c040"); break;
+    case "flattop": rect(g,hX,hY-4,hW,5,hc); break;
+    case "strawhat": rect(g,hX,hY,hW,2,hc);
+      rect(g,hX-3,hY+1,hW+6,2,L.hatC); rect(g,hX-1,hY-3,hW+2,4,L.hatC); rect(g,hX-1,hY,hW+2,1,L.hatB); break;
+    case "bandana": rect(g,hX,hY,hW,3,L.bandC); rect(g,hX+hW-1,hY+1,3,2,L.bandC);
+      rect(g,hX,hY+3,hW,1,hc); break;
+    case "dome": rect(g,hX+2,hY-2,hW-4,4,L.domeC); rect(g,hX+3,hY-1,2,1,"#fff8");
+      if(L.shoulder){ rect(g,4,12,4,3,L.shoulder); rect(g,16,12,4,3,L.shoulder); } break;
+    case "arrow": if(!back){ rect(g,hX+4,hY,2,4,L.arrowC); rect(g,hX+3,hY+1,4,1,L.arrowC); }
+      else rect(g,hX+4,hY,2,6,L.arrowC); break;
+  }
+  if(L.band){ rect(g,hX-1,hY+3,hW+2,2,L.band); rect(g,hX+1,hY+3.5,hW-2,1,shade(L.band,1.3)); }
+  if(L.tiara) rect(g,hX+3,hY,4,1,"#e8c040");
+  // capa por delante en vista de espalda
+  if(L.cape&&back){ rect(g,5-big,12,14+big*2,15,L.cape); rect(g,5-big,25,14+big*2,2,shade(L.cape,.8)); }
+  if(flip) g.restore();
+}
+function avatarCanvas(base,display,dir,frame,scale){
+  const c=document.createElement("canvas"); c.width=24*scale; c.height=32*scale;
+  const g=c.getContext("2d"); g.imageSmoothingEnabled=false;
+  const t=document.createElement("canvas"); t.width=24; t.height=32;
+  drawAvatar(t.getContext("2d"),getLook(base,display),dir,frame);
+  g.drawImage(t,0,0,24*scale,32*scale);
+  return c;
+}
+const sheetCache={};
+function makeCharSheet(base,display){
+  const key=(display||base);
+  if(sheetCache[key]) return sheetCache[key];
+  const frames=[];
+  for(let d=0;d<4;d++){ frames[d]=[];
+    for(let f=0;f<4;f++) frames[d][f]=avatarCanvas(base,display,d,f,1.5); } // 36×48 px
+  sheetCache[key]=frames; return frames;
+}
+const battleCache={};
+function battleSprite(base,display,backview){
+  const key=(display||base)+(backview?"|b":"");
+  if(battleCache[key]) return battleCache[key];
+  const c=avatarCanvas(base,display,backview?1:0,0,7); // 168×224
+  battleCache[key]=c; return c;
+}
+
+/* ================================================================
+   TILES 32px — texturas, sombras y luz
+================================================================ */
+const T=32, MW=30, MH=22;
+const cv=document.getElementById("game"), cx=cv.getContext("2d");
+cx.imageSmoothingEnabled=false;
+let seedN=7; function srand(){ seedN=(seedN*1103515245+12345)&0x7fffffff; return seedN/0x7fffffff; }
+function makeTile(draw){ const c=document.createElement("canvas"); c.width=T; c.height=T;
+  const g=c.getContext("2d"); g.imageSmoothingEnabled=false; draw(g); return c; }
+function px(g,x,y,w,h,col){ g.fillStyle=col; g.fillRect(x,y,w,h); }
+
+const TILES={};
+TILES.grass=[0,1].map(v=>makeTile(g=>{
+  px(g,0,0,32,32,v?"#74c24c":"#7cc854");
+  for(let i=0;i<26;i++){ const x=(srand()*32)|0,y=(srand()*32)|0;
+    px(g,x,y,1,2,srand()<.5?"#8ed862":"#68b244"); }
+  for(let i=0;i<8;i++){ const x=(srand()*30)|0,y=(srand()*30)|0;
+    px(g,x,y,2,1,"#92dc66"); px(g,x,y+1,1,1,"#5ca83e"); }
+}));
+TILES.tall=makeTile(g=>{
+  px(g,0,0,32,32,"#55a236");
+  for(let i=0;i<8;i++){ const x=2+i*4;
+    px(g,x,6,2,24,"#2f7022"); px(g,x+1,2,2,28,"#3f8c2c");
+    px(g,x+2,8,1,20,"#5fae3e"); px(g,x,4,1,3,"#6fc24c"); }
+  px(g,0,29,32,3,"#2a601e");
+});
+TILES.path=makeTile(g=>{
+  px(g,0,0,32,32,"#dcc290");
+  for(let i=0;i<18;i++) px(g,(srand()*32)|0,(srand()*32)|0,2,1,"#c8ac76");
+  for(let i=0;i<10;i++) px(g,(srand()*32)|0,(srand()*32)|0,1,1,"#eedcae");
+  // piedrecitas
+  for(let i=0;i<5;i++){ const x=(srand()*28)|0,y=(srand()*28)|0;
+    px(g,x,y,3,2,"#b89c6a"); px(g,x,y,3,1,"#cdb27e"); }
+  px(g,0,0,32,1,"#cab078"); px(g,0,31,32,1,"#cab078");
+});
+TILES.flower=makeTile(g=>{
+  g.drawImage(TILES.grass[0],0,0);
+  [[5,6,"#f25450"],[20,8,"#f5cf2e"],[10,20,"#f07cb4"],[24,22,"#f25450"],[15,12,"#f5f0f0"]].forEach(([x,y,c])=>{
+    px(g,x,y+2,1,4,"#3f8c2c");
+    px(g,x-1,y,3,3,c); px(g,x,y-1,1,1,c); px(g,x,y+1,1,1,"#f8e060"); });
+});
+TILES.sand=makeTile(g=>{
+  px(g,0,0,32,32,"#eedcaa");
+  for(let i=0;i<16;i++) px(g,(srand()*32)|0,(srand()*32)|0,2,1,"#dcc88e");
+  for(let i=0;i<8;i++) px(g,(srand()*32)|0,(srand()*32)|0,1,1,"#f8ecc8");
+  px(g,(srand()*24)|0,(srand()*24)|0,4,1,"#cab078"); // ondulación
+});
+function waterTile(f){ return makeTile(g=>{
+  px(g,0,0,32,32,"#3486d8");
+  px(g,0,0,32,32,"rgba(40,100,180,.15)");
+  for(let i=0;i<5;i++){ const y=(i*7+f*3)%32;
+    px(g,(i*9+f*5)%22,y,8,2,"#54a2e8"); px(g,(i*9+f*5)%22+2,y,4,1,"#86c2f2"); }
+  if(f%2===0) px(g,(f*7)%26,(f*11)%28,2,2,"#cde8ff"); // destello
+});}
+TILES.water=[0,1,2,3].map(waterTile);
+TILES.tree=makeTile(g=>{
+  g.drawImage(TILES.grass[0],0,0);
+  // sombra proyectada
+  g.fillStyle="rgba(20,40,15,.30)"; g.beginPath(); g.ellipse(17,28,11,4,0,0,7); g.fill();
+  // tronco con textura
+  px(g,13,18,6,11,"#7a4e26"); px(g,14,18,2,11,"#94643a"); px(g,16,20,1,8,"#5e3a1c");
+  px(g,11,26,3,2,"#7a4e26"); px(g,18,25,3,2,"#7a4e26"); // raíces
+  // follaje en capas
+  g.fillStyle="#1e5c20"; g.beginPath(); g.ellipse(16,12,13,10,0,0,7); g.fill();
+  g.fillStyle="#2a7a2c"; g.beginPath(); g.ellipse(14,9,10,8,0,0,7); g.fill();
+  g.fillStyle="#3a9438"; g.beginPath(); g.ellipse(12,7,7,5,0,0,7); g.fill();
+  g.fillStyle="#4cae46"; g.beginPath(); g.ellipse(11,5,4,3,0,0,7); g.fill();
+  // hojas sueltas
+  for(let i=0;i<7;i++) px(g,4+(srand()*22)|0,3+(srand()*14)|0,2,1,"#56bc50");
+});
+TILES.lamp=makeTile(g=>{
+  g.drawImage(TILES.path,0,0);
+  g.fillStyle="rgba(255,220,120,.25)"; g.beginPath(); g.ellipse(16,8,12,10,0,0,7); g.fill();
+  px(g,14,8,4,20,"#3a4252"); px(g,15,8,1,20,"#5a6478");
+  px(g,10,2,12,8,"#3a4252"); px(g,12,4,8,5,"#ffe080"); px(g,13,5,3,2,"#fff4c8");
+  px(g,8,28,16,3,"#2e3440"); px(g,8,28,16,1,"#454e60");
+});
+TILES.bench=makeTile(g=>{
+  g.drawImage(TILES.path,0,0);
+  g.fillStyle="rgba(20,20,10,.25)"; g.beginPath(); g.ellipse(16,28,13,3,0,0,7); g.fill();
+  px(g,2,12,28,6,"#a06838"); px(g,2,12,28,2,"#c08850");
+  for(let i=0;i<4;i++) px(g,4+i*7,13,1,4,"#7a4e26"); // vetas
+  px(g,2,20,28,3,"#8a5830"); px(g,2,20,28,1,"#a87040");
+  px(g,4,18,3,10,"#5e3a1c"); px(g,25,18,3,10,"#5e3a1c");
+});
+TILES.rock=makeTile(g=>{
+  g.drawImage(TILES.grass[0],0,0);
+  g.fillStyle="rgba(20,40,15,.3)"; g.beginPath(); g.ellipse(16,27,12,4,0,0,7); g.fill();
+  px(g,6,12,20,16,"#8a92a2"); px(g,10,8,12,8,"#8a92a2");
+  px(g,8,10,8,6,"#b2bac8"); px(g,11,9,4,3,"#cdd4de");
+  px(g,6,24,20,4,"#626a78"); px(g,18,14,6,8,"#737b8a");
+  px(g,12,18,3,1,"#565e6a"); px(g,20,12,2,1,"#565e6a"); // grietas
+});
+TILES.sign=makeTile(g=>{
+  g.drawImage(TILES.sand,0,0);
+  g.fillStyle="rgba(40,30,10,.25)"; g.beginPath(); g.ellipse(16,29,9,3,0,0,7); g.fill();
+  px(g,14,16,4,14,"#7a4e26"); px(g,15,16,1,14,"#94643a");
+  px(g,4,4,24,13,"#c89858"); px(g,5,5,22,11,"#e2bc80");
+  px(g,4,4,24,1,"#e8cf9a"); px(g,4,16,24,1,"#a87840");
+  px(g,8,8,16,2,"#8a6a3a"); px(g,8,12,11,2,"#8a6a3a");
+});
+TILES.shrine=makeTile(g=>{
+  g.drawImage(TILES.grass[0],0,0);
+  g.fillStyle="rgba(20,40,15,.3)"; g.beginPath(); g.ellipse(16,29,13,3,0,0,7); g.fill();
+  px(g,4,24,24,6,"#82889a"); px(g,4,24,24,2,"#9aa2b2");
+  px(g,8,8,16,18,"#a8aebc"); px(g,8,8,16,2,"#c2c8d4"); px(g,8,8,2,18,"#c2c8d4");
+  px(g,10,4,12,5,"#c2c8d4"); px(g,12,2,8,3,"#d8dce4");
+  g.fillStyle="rgba(255,216,96,.5)"; g.beginPath(); g.ellipse(16,16,7,7,0,0,7); g.fill();
+  px(g,13,13,6,6,"#ffd860"); px(g,14,14,3,3,"#fff0b0");
+});
+/* --- edificios con textura --- */
+function buildHouse(roofC,wallC,doorC,winC,brick){
+  const p={}, rd=shade(roofC,.72), rl=shade(roofC,1.22);
+  const roofTex=g=>{
+    px(g,0,8,32,24,roofC);
+    for(let r=0;r<3;r++){ px(g,0,8+r*8,32,2,rd);                  // hileras de tejas
+      for(let i=0;i<4;i++) px(g,(i*8+(r%2)*4)%32,10+r*8,1,6,rd); }
+    px(g,0,8,32,1,rl);
+  };
+  p.roofL=makeTile(g=>{ roofTex(g); px(g,0,8,2,24,rd); });
+  p.roofM=makeTile(roofTex);
+  p.roofR=makeTile(g=>{ roofTex(g); px(g,30,8,2,24,rd); });
+  const wallTex=g=>{
+    px(g,0,0,32,32,wallC);
+    if(brick){ const bC=shade(wallC,.85);
+      for(let r=0;r<4;r++){ px(g,0,r*8+7,32,1,bC);
+        for(let i=0;i<2;i++) px(g,(i*16+(r%2)*8)%32,r*8,1,7,bC); } }
+    else { for(let i=0;i<4;i++) px(g,i*8+7,0,1,32,shade(wallC,.88)); } // tablones
+    px(g,0,0,32,3,"rgba(0,0,0,.28)"); // sombra del alero
+  };
+  p.wall=makeTile(wallTex);
+  p.win=makeTile(g=>{ wallTex(g);
+    px(g,6,6,20,18,"#2e3848"); px(g,8,8,16,14,winC);
+    px(g,8,8,16,5,"#dceeff"); px(g,9,9,6,2,"#fff");       // reflejo
+    px(g,8,14,16,2,"#2e3848"); px(g,15,8,2,14,"#2e3848");
+    px(g,5,24,22,2,shade(wallC,.8));                       // alféizar
+  });
+  p.door=makeTile(g=>{ wallTex(g);
+    px(g,7,4,18,28,shade(doorC,.7));
+    px(g,9,6,14,26,doorC); px(g,10,7,12,2,shade(doorC,1.25));
+    for(let i=0;i<3;i++) px(g,10+i*4,9,1,22,shade(doorC,.85));
+    px(g,19,18,3,3,"#ffd860"); px(g,20,19,1,1,"#fff4c8");
+    px(g,4,0,24,3,"rgba(0,0,0,.18)");
+  });
+  return p;
+}
+const HOUSE=buildHouse("#d84848","#f0e2c4","#8a5a30","#9ec8ee",false);
+const DOJO =buildHouse("#4868d8","#e8d8b0","#704820","#f0d060",true);
+const SHOP =buildHouse("#3aa060","#e8e0d0","#705030","#a0e0c0",false);
+
+const MAPSTR = [
+"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+"TGGGGGGGGGGGGGGGGGGGGGGGGGGGGT",
+"TGHHHHGGGGGGGGGGGGGGGGFFGGGGGT",
+"TGHHHHGGG1111GGGG2222GFFGGGGGT",
+"TGHHHHGGG1111GGGG2222GGGGGGGGT",
+"TGGGGGGGG1111GGGG2222GGGGGGMGT",
+"TGGGGGGGGGPGGGGGGGPGGGGGGGGGGT",
+"TGFFGGPPPPPPPPPPPPPPPPPPPGGGGT",
+"TGFFGGPGGGGGGGGGGGGGGGGGPGGGGT",
+"TGGGGGPGGG3333GGGGGGGGGGPGGGGT",
+"TGGGGGPGGG3333GGGBGGLGGGPGGGGT",
+"TGGGGGPGGG3333GGGGGGGGGGPGGGGT",
+"TGGGGGPGGGGPGGGGGGGGGGGGPGGGGT",
+"TGGGGGPPPPPPGGGGGGRGGGGGPGGGGT",
+"TGHHHGGGGGGGGGGGGGGGGGGGPGGGGT",
+"TGHHHGGGGGGGGHHHHGGGGGGGPGGGGT",
+"TGHHHGGGGGGGGHHHHGGGGGGGPGGGGT",
+"TGGGGGGGGGGGGHHHHGGGGGGGPGGGGT",
+"TSSSSSSSSSSSSSSSSSSSSSSSPSSSST",
+"TSSSSSSSSSSSXSSSSSSSSSSSSSSSST",
+"WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+"WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+];
+const BUILDINGS={
+  "1":{set:DOJO, door:[11,5], label:"GIMNASIO"},
+  "2":{set:HOUSE,door:[18,5], label:"CASA DE CURACIÓN"},
+  "3":{set:SHOP, door:[11,11],label:"TIENDA"},
+};
+function buildingTile(ch,x,y){
+  let x0=x; while(MAPSTR[y][x0-1]===ch) x0--;
+  let y0=y; while(MAPSTR[y0-1]&&MAPSTR[y0-1][x]===ch) y0--;
+  let w=0; while(MAPSTR[y0][x0+w]===ch) w++;
+  let hgt=0; while(MAPSTR[y0+hgt]&&MAPSTR[y0+hgt][x0]===ch) hgt++;
+  const set=BUILDINGS[ch].set,[dx,dy]=BUILDINGS[ch].door;
+  const row=y-y0,col=x-x0;
+  if(row===0) return col===0?set.roofL:col===w-1?set.roofR:set.roofM;
+  if(row<hgt-1) return set.roofM;
+  if(x===dx&&y===dy) return set.door;
+  return (col%2===1)?set.win:set.wall;
+}
+const SOLID=ch=>"TW123RLB".includes(ch);
+function tileAt(x,y){ if(x<0||y<0||x>=MW||y>=MH) return "T"; return MAPSTR[y][x]; }
+// viñeta de iluminación precalculada
+const vignette=(()=>{ const c=document.createElement("canvas"); c.width=MW*T; c.height=MH*T;
+  const g=c.getContext("2d");
+  const rg=g.createRadialGradient(MW*T/2,MH*T/2,MH*T*.45,MW*T/2,MH*T/2,MW*T*.72);
+  rg.addColorStop(0,"rgba(255,244,214,.06)"); rg.addColorStop(.6,"rgba(0,0,0,0)");
+  rg.addColorStop(1,"rgba(10,18,40,.34)");
+  g.fillStyle=rg; g.fillRect(0,0,c.width,c.height); return c; })();
+
+/* ================================================================
+   JUGADOR Y NPCs
+================================================================ */
+const player={tx:14,ty:13,x:14*T,y:13*T,dir:0,frame:0,moving:false,sheet:null};
+let npcs=[];
+function setupIsland(){
+  const isla=ISLAS[S.islaActual-1];
+  npcs=[];
+  const spots=[[7,9,0],[20,14,2],[26,3,1],[4,17,3]];
+  spots.forEach(([x,y,d],i)=>{
+    const name=STREET[(hashName(isla.nombre)+i*3)%STREET.length];
+    npcs.push({x,y,dir:d,name,kind:"trainer",beaten:false,sheet:makeCharSheet(name)});
+  });
+  const bChar=Object.keys(CHARS).find(n=>CHARS[n][4]==="B"&&CHARS[n][5].isla===S.islaActual&&!S.reclutados.includes(n));
+  if(bChar) npcs.push({x:2,y:14+((hashName(bChar))%3),dir:3,name:bChar,kind:"hidden",sheet:makeCharSheet(bChar)});
+  if(S.lideresVencidos.length===7&&!S.messiVencido)
+    npcs.push({x:14,y:19,dir:0,name:"THE GOAT (Messi)",kind:"messi",base:"Messi",sheet:makeCharSheet("Messi")});
+}
+
+/* ================================================================
+   DIÁLOGOS Y MODALES
+================================================================ */
+const dlgEl=document.getElementById("dialog");
+let dlgQueue=[],dlgCb=null,mode="title";
+function say(lines,cb){ dlgQueue=Array.isArray(lines)?lines.slice():[lines]; dlgCb=cb||null; mode="dialog"; nextDlg(); }
+function nextDlg(){
+  if(!dlgQueue.length){ dlgEl.style.display="none"; mode="world"; const cb=dlgCb; dlgCb=null; if(cb)cb(); return; }
+  dlgEl.innerHTML=dlgQueue.shift()+'<span class="next">▼</span>';
+  dlgEl.style.display="block";
+}
+const modalEl=document.getElementById("modal"),modalInner=document.getElementById("modalInner");
+function openModal(html){ modalInner.innerHTML=html; modalEl.style.display="flex"; mode="modal"; }
+function closeModal(){ modalEl.style.display="none"; mode="world"; save(); }
+
+/* ================================================================
+   BATALLA — pantalla Pokémon con animaciones
+================================================================ */
+const bEl=document.getElementById("battle"),bcv=document.getElementById("bcanvas"),
+      bg=bcv.getContext("2d"),bmsg=document.getElementById("bmsg"),bbtns=document.getElementById("bbtns");
+bg.imageSmoothingEnabled=false;
+let B=null;
+const activeF=()=>S.team[S.active];
+function startBattle(enemy,kind){
+  B={enemy,kind,over:false,t:0,
+     anim:null,           // {who:"me"|"en", start}  embestida
+     flash:null,          // {who, start}            parpadeo daño
+     myHP:activeF().hp, enHP:enemy.hp,               // barras suaves
+     mySprite:battleSprite(activeF().base,activeF().name,true),
+     enSprite:battleSprite(enemy.base,enemy.name,false)};
+  mode="battle"; bEl.style.display="flex";
+  bMessage(`¡${enemy.name} (Nv ${enemy.lvl}) quiere luchar!`);
+  bMainMenu();
+}
+function bMessage(t){ bmsg.innerHTML=t; }
+function refreshMySprite(){ B.mySprite=battleSprite(activeF().base,activeF().name,true); B.myHP=activeF().hp; }
+function drawBattle(dt){
+  if(!B) return;
+  B.t+=dt;
+  const W=960,H=576;
+  // cielo y suelo con luz
+  const grad=bg.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,"#b4e4f8"); grad.addColorStop(.45,"#cdeed8"); grad.addColorStop(.55,"#8ed068");
+  grad.addColorStop(1,"#5ca644");
+  bg.fillStyle=grad; bg.fillRect(0,0,W,H);
+  // sol suave
+  const sun=bg.createRadialGradient(W*.82,70,10,W*.82,70,130);
+  sun.addColorStop(0,"rgba(255,250,220,.85)"); sun.addColorStop(1,"rgba(255,250,220,0)");
+  bg.fillStyle=sun; bg.fillRect(W*.6,0,W*.4,220);
+  // nubes
+  bg.fillStyle="rgba(255,255,255,.7)";
+  [[120,60,46],[200,48,30],[620,90,38]].forEach(([x,y,r])=>{
+    bg.beginPath(); bg.ellipse(x+((B.t*6)%80)-40,y,r,r*.45,0,0,7); bg.fill(); });
+  // plataformas con sombra
+  const plat=(x,y,rx,ry)=>{
+    bg.fillStyle="rgba(30,60,25,.25)"; bg.beginPath(); bg.ellipse(x+6,y+8,rx,ry,0,0,7); bg.fill();
+    bg.fillStyle="#96cc7a"; bg.beginPath(); bg.ellipse(x,y,rx,ry,0,0,7); bg.fill();
+    bg.fillStyle="#aada8c"; bg.beginPath(); bg.ellipse(x,y-4,rx*.85,ry*.7,0,0,7); bg.fill(); };
+  plat(690,250,180,46); plat(250,500,210,54);
+  // animación de embestida
+  let meOX=0,meOY=0,enOX=0,enOY=0;
+  if(B.anim){ const p=Math.min(1,(B.t-B.anim.start)/.3);
+    const k=Math.sin(p*Math.PI)*46;
+    if(B.anim.who==="me"){ meOX=k; meOY=-k*.3; } else { enOX=-k; enOY=k*.3; }
+    if(p>=1) B.anim=null; }
+  const flashOn=B.flash&&((B.t-B.flash.start)*14|0)%2===0&&(B.t-B.flash.start)<.5;
+  if(B.flash&&(B.t-B.flash.start)>=.5) B.flash=null;
+  // idle bob
+  const bobE=Math.sin(B.t*2.2)*4, bobM=Math.sin(B.t*2.2+1.5)*4;
+  // sombras de luchadores
+  bg.fillStyle="rgba(30,60,25,.35)";
+  bg.beginPath(); bg.ellipse(690+enOX,252+bobE*.2,80,18,0,0,7); bg.fill();
+  bg.beginPath(); bg.ellipse(250+meOX,502+bobM*.2,100,22,0,0,7); bg.fill();
+  // sprites
+  const dE=!(B.flash&&B.flash.who==="en"&&flashOn);
+  const dM=!(B.flash&&B.flash.who==="me"&&flashOn);
+  if(dE) bg.drawImage(B.enSprite,690-84+enOX,252-218+bobE+enOY);
+  if(dM){ const s=B.mySprite; bg.drawImage(s,0,0,s.width,s.height,250-105+meOX,502-265+bobM+meOY,210,280); }
+  // aura mítica
+  const enLook=getLook(B.enemy.base,B.enemy.name);
+  if(enLook.aura||CHARS[B.enemy.base]&&CHARS[B.enemy.base][4]==="E"){
+    bg.fillStyle=enLook.aura?enLook.aura+"55":"#ffd86044";
+    for(let i=0;i<8;i++){ const a=B.t*2+i;
+      bg.fillRect(690-70+Math.cos(a)*75, 150+Math.sin(a*1.3)*70, 5,5); } }
+  drawHPPanel(28,28,B.enemy,B.enHP,false);
+  drawHPPanel(W-432,H-180,activeF(),B.myHP,true);
+  // suavizar barras
+  B.enHP+= (B.enemy.hp-B.enHP)*Math.min(1,dt*5);
+  B.myHP+= (activeF().hp-B.myHP)*Math.min(1,dt*5);
+}
+function drawHPPanel(x,y,f,dispHP,mine){
+  const w=404,h=mine?140:108;
+  bg.fillStyle="rgba(40,48,68,.25)"; bg.beginPath(); bg.roundRect(x+5,y+6,w,h,14); bg.fill();
+  bg.fillStyle="#f8f8e8"; bg.strokeStyle="#384058"; bg.lineWidth=5;
+  bg.beginPath(); bg.roundRect(x,y,w,h,14); bg.fill(); bg.stroke();
+  bg.fillStyle="#202840"; bg.font="bold 26px 'Courier New'";
+  bg.fillText(f.name.slice(0,19),x+20,y+36);
+  bg.font="bold 22px 'Courier New'"; bg.fillText("Nv"+f.lvl,x+w-88,y+36);
+  bg.fillStyle="#384058"; bg.beginPath(); bg.roundRect(x+20,y+52,w-40,20,8); bg.fill();
+  const p=Math.max(0,dispHP/f.maxhp);
+  bg.fillStyle=p>.5?"#58c858":p>.2?"#e8b020":"#e85050";
+  if(p>0){ bg.beginPath(); bg.roundRect(x+24,y+56,(w-48)*p,12,5); bg.fill();
+    bg.fillStyle="rgba(255,255,255,.4)"; bg.fillRect(x+24,y+56,(w-48)*p,4); }
+  if(mine){
+    bg.fillStyle="#202840"; bg.font="22px 'Courier New'";
+    bg.fillText(`${Math.round(dispHP)}/${f.maxhp} PS`,x+20,y+100);
+    bg.fillStyle="#384058"; bg.fillRect(x+20,y+112,w-40,10);
+    bg.fillStyle="#48a8f0"; bg.fillRect(x+22,y+114,(w-44)*(f.xp/xpNeeded(f.lvl)),6);
+  }
+}
+function bMainMenu(){
+  bbtns.innerHTML="";
+  [["⚔️ LUCHAR",()=>bMovesMenu()],["👥 EQUIPO",()=>bTeamMenu()],
+   ["🎒 MOCHILA",()=>bBagMenu()],["🏃 HUIR",()=>bFlee()]].forEach(([t,fn])=>{
+    const b=document.createElement("button"); b.textContent=t; b.onclick=fn; bbtns.appendChild(b); });
+}
+function bMovesMenu(){
+  bbtns.innerHTML="";
+  for(const [m,pp] of Object.entries(activeF().moves)){
+    const [t,pow]=MOVES[m];
+    const b=document.createElement("button");
+    b.innerHTML=`${TYPE_ICON[t]} ${m}<span class="sub">${t} · Pot ${pow} · PP ${pp}/${MOVES[m][2]}</span>`;
+    b.disabled=pp<=0; b.onclick=()=>playerMove(m); bbtns.appendChild(b);
+  }
+  const back=document.createElement("button"); back.textContent="↩ VOLVER"; back.onclick=bMainMenu; bbtns.appendChild(back);
+}
+function bTeamMenu(){
+  bbtns.innerHTML="";
+  S.team.forEach((f,i)=>{
+    const b=document.createElement("button");
+    b.innerHTML=`${f.name}<span class="sub">Nv ${f.lvl} · ${f.hp}/${f.maxhp} PS</span>`;
+    b.disabled=i===S.active||f.hp<=0;
+    b.onclick=()=>{ S.active=i; refreshMySprite();
+      bMessage(`¡Adelante, ${activeF().name}!`); enemyTurn(); };
+    bbtns.appendChild(b);
+  });
+  const back=document.createElement("button"); back.textContent="↩ VOLVER"; back.onclick=bMainMenu; bbtns.appendChild(back);
+}
+function bBagMenu(){
+  bbtns.innerHTML="";
+  Object.entries(S.bag).filter(([it])=>ITEMS[it]&&(ITEMS[it].heal||ITEMS[it].pp)).forEach(([it,q])=>{
+    const b=document.createElement("button"); b.innerHTML=`${it} ×${q}`;
+    b.onclick=()=>{ useItemOn(it,activeF()); enemyTurn(); }; bbtns.appendChild(b);
+  });
+  const back=document.createElement("button"); back.textContent="↩ VOLVER"; back.onclick=bMainMenu; bbtns.appendChild(back);
+}
+function bFlee(){
+  if(B.kind==="street"){ endBattle(); say("🏃 ¡Has escapado!"); }
+  else bMessage("¡No puedes huir de este combate!");
+}
+function playerMove(move){
+  const me=activeF(),en=B.enemy;
+  me.moves[move]--;
+  B.anim={who:"me",start:B.t};
+  const {dmg,eff}=calcDamage(me,en,move);
+  setTimeout(()=>{ if(!B)return;
+    en.hp=Math.max(0,en.hp-dmg);
+    B.flash={who:"en",start:B.t};
+    let txt=`${me.name} usa <b>${move}</b>. ¡${dmg} de daño!`;
+    if(eff>1.2)txt+=" ¡Es muy eficaz!"; else if(eff<1)txt+=" No es muy eficaz...";
+    bMessage(txt);
+    if(en.hp<=0){ setTimeout(winBattle,700); return; }
+    setTimeout(enemyTurn,800);
+  },240);
+  bbtns.innerHTML="";
+}
+function enemyTurn(){
+  if(!B||B.over) return;
+  const me=activeF(),en=B.enemy;
+  const ms=Object.keys(en.moves).filter(m=>en.moves[m]>0);
+  B.anim={who:"en",start:B.t};
+  setTimeout(()=>{ if(!B)return;
+    let txt;
+    if(!ms.length){ me.hp=Math.max(0,me.hp-5); txt=`${en.name} forcejea. 5 de daño.`; }
+    else{ const mv=ms[(Math.random()*ms.length)|0]; en.moves[mv]--;
+      const {dmg,eff}=calcDamage(en,me,mv); me.hp=Math.max(0,me.hp-dmg);
+      txt=`${en.name} usa <b>${mv}</b>. ¡${dmg} de daño!${eff>1.2?" ¡Es muy eficaz!":""}`; }
+    B.flash={who:"me",start:B.t};
+    bMessage(txt);
+    if(me.hp<=0){
+      setTimeout(()=>{ if(!B)return;
+        const alive=S.team.findIndex(f=>f.hp>0);
+        if(alive===-1){ loseBattle(); return; }
+        S.active=alive; refreshMySprite();
+        bMessage(`${me.name} se debilitó. ¡Adelante, ${activeF().name}!`);
+        bMainMenu();
+      },700);
+    } else setTimeout(bMainMenu,600);
+    save();
+  },240);
+}
+function winBattle(){
+  if(!B||B.over) return;
+  B.over=true;
+  const en=B.enemy;
+  const xp=en.lvl*12+(B.kind!=="street"?en.lvl*8:0);
+  const oro=20+en.lvl*8+(B.kind==="leader"?500:0);
+  S.dinero+=oro;
+  const msgs=[`🏆 ¡Has vencido a ${en.name}!`,`Ganas ${xp} XP y ${oro} monedas.`];
+  gainXP(activeF(),xp,msgs);
+  if(Math.random()<.35){ const drops=["Poción 20","Poción 50","Restaurador PP"];
+    const it=drops[(Math.random()*3)|0]; S.bag[it]=(S.bag[it]||0)+1; msgs.push(`🎁 Encuentras: ${it}`); }
+  let after=null;
+  if(B.kind==="leader"){
+    const meta=CHARS[en.base][5];
+    S.lideresVencidos.push(en.base); S.bolas.push(meta.bola);
+    msgs.push(`✨ ¡${en.name} te entrega la ${meta.bola}!`,`Recibes el movimiento TOP <b>${meta.top}</b>.`);
+    if(S.bolas.length===7) msgs.push("🐉 ¡Tienes las 7 bolas! Busca el santuario dorado...");
+    after=()=>chooseTopLearner(meta.top);
+  }
+  if(B.kind==="gymfighter"){
+    S.gymProgress[S.islaActual]=(S.gymProgress[S.islaActual]||0)+1;
+    const left=4-S.gymProgress[S.islaActual];
+    msgs.push(left>0?`Quedan ${left} luchadores del gimnasio.`:"¡El líder te espera dentro!");
+  }
+  if(B.kind==="team"||B.kind==="mythic"){ const e=en; after=()=>offerRecruit(e); }
+  if(B.kind==="messi"){ S.messiVencido=true;
+    msgs.push("🐐👑 ¡Has derrotado a THE GOAT!","Eres el más poderoso de todos los tiempos.","🎉 ¡FIN... pero puedes seguir completando la Pokédex!"); }
+  endBattle();
+  say(msgs,after);
+  setupIsland(); save();
+}
+function loseBattle(){
+  const perdido=Math.floor(S.dinero*.3); S.dinero-=perdido;
+  S.team.forEach(f=>{f.hp=f.maxhp; for(const m in f.moves) f.moves[m]=MOVES[m][2];});
+  endBattle();
+  player.tx=18; player.ty=7; player.x=18*T; player.y=7*T;
+  say([`😵 Tu equipo ha sido derrotado...`,`Pierdes ${perdido} monedas.`,`Despiertas recuperado junto a la casa de curación.`]);
+  save();
+}
+function endBattle(){ bEl.style.display="none"; B=null; mode="world"; }
+
+function gainXP(f,xp,msgs){
+  f.xp+=xp;
+  while(f.xp>=xpNeeded(f.lvl)){
+    f.xp-=xpNeeded(f.lvl); f.lvl++;
+    f.atk+=2; f.def+=2; f.maxhp+=8; f.hp=Math.min(f.maxhp,f.hp+8);
+    msgs.push(`⬆️ ¡${f.name} sube al nivel ${f.lvl}!`);
+    const meta=CHARS[f.base][5];
+    if(meta.evos) for(const [en,el] of meta.evos)
+      if(f.lvl===el){ msgs.push(`🌟 ¡${f.name} evoluciona a <b>${en}</b>!`); f.name=en; f.atk+=4; f.def+=3; f.maxhp+=15; f.hp=f.maxhp; }
+    const learn=(meta.learn&&meta.learn[f.lvl])||(f.lvl===15&&!meta.learn?ADV[f.type]:null);
+    if(learn&&f.moves[learn]===undefined){
+      if(Object.keys(f.moves).length<4){ f.moves[learn]=MOVES[learn][2]; msgs.push(`📖 ¡${f.name} aprende <b>${learn}</b>!`); }
+      else { msgs.push(`${f.name} quiere aprender ${learn}... (gestiónalo en MENÚ → Equipo)`); f.pendingMove=learn; }
+    }
+  }
+}
+function chooseTopLearner(mv){
+  openModal(`<h2>✨ Movimiento TOP: ${mv} — ¿quién lo aprende?</h2>`+
+    S.team.map((f,i)=>`<button onclick="learnMoveFlow(${i},'${mv}')">${f.name} (Nv ${f.lvl})</button>`).join("")+
+    `<button onclick="closeModal()">Nadie</button>`);
+}
+function learnMoveFlow(i,mv){
+  const f=S.team[i];
+  if(Object.keys(f.moves).length<4){ f.moves[mv]=MOVES[mv][2]; closeModal(); say(`📖 ¡${f.name} aprende <b>${mv}</b>!`); }
+  else openModal(`<h2>${f.name} ya conoce 4 movimientos. ¿Cuál olvida?</h2>`+
+    Object.keys(f.moves).map(m=>`<button onclick="forgetAndLearn(${i},'${m}','${mv}')">Olvidar ${m}</button>`).join("")+
+    `<button onclick="closeModal()">Cancelar</button>`);
+}
+function forgetAndLearn(i,oldM,newM){
+  const f=S.team[i]; delete f.moves[oldM]; f.moves[newM]=MOVES[newM][2]; delete f.pendingMove;
+  closeModal(); say([`${f.name} olvida ${oldM}...`,`📖 ¡Y aprende <b>${newM}</b>!`]);
+}
+function offerRecruit(en){
+  openModal(`<h2>🤝 ¡${en.name} quiere unirse a tu equipo!</h2>
+    <button onclick="doRecruit('${en.base}',${en.lvl})">Aceptar</button>
+    <button onclick="closeModal()">Dejar ir</button>`);
+}
+function doRecruit(name,lvl){
+  const f=newFighter(name,lvl);
+  f.atk+=2; f.def+=2; f.maxhp+=10; f.hp=f.maxhp;
+  if(!S.pokedex.includes(name)) S.pokedex.push(name);
+  if(S.team.length<5){ S.team.push(f); S.reclutados.push(name); closeModal();
+    say(`🤝 ¡${f.name} se une a tu equipo!`); setupIsland(); }
+  else openModal(`<h2>Equipo lleno — ¿a quién dejas ir? (irá a la Pokédex)</h2>`+
+    S.team.map((m,i)=>`<button onclick="swapMember(${i},'${name}',${lvl})">👋 ${m.name} (Nv ${m.lvl})</button>`).join("")+
+    `<button onclick="closeModal()">Cancelar</button>`);
+}
+function swapMember(i,name,lvl){
+  const out=S.team[i]; if(!S.pokedex.includes(out.base)) S.pokedex.push(out.base);
+  const f=newFighter(name,lvl); f.atk+=2;f.def+=2;f.maxhp+=10;f.hp=f.maxhp;
+  S.team.splice(i,1); S.team.push(f); S.reclutados.push(name); S.active=0;
+  closeModal(); say([`👋 ${out.name} va a la Pokédex.`,`🤝 ¡${f.name} se une al equipo!`]); setupIsland();
+}
+function useItemOn(it,f){
+  const def=ITEMS[it]; if(!def) return;
+  if(def.heal){ f.hp=Math.min(f.maxhp,f.hp+def.heal); }
+  if(def.pp){ for(const m in f.moves) f.moves[m]=Math.min(MOVES[m][2],f.moves[m]+def.pp); }
+  S.bag[it]--; if(!S.bag[it]) delete S.bag[it];
+  if(B) bMessage(`Usas ${it} en ${f.name}.`);
+  save();
+}
+
+/* ================================================================
+   INTERACCIONES
+================================================================ */
+function facingTile(){ const d=[[0,1],[0,-1],[-1,0],[1,0]][player.dir]; return [player.tx+d[0],player.ty+d[1]]; }
+function interact(){
+  const [fx,fy]=facingTile();
+  const npc=npcs.find(n=>n.x===fx&&n.y===fy);
+  if(npc){ npcTalk(npc); return; }
+  const ch=tileAt(fx,fy);
+  if(ch==="X") portSign();
+  else if(ch==="M") shrine();
+  else if(ch==="R") say("Una roca enorme. Alguien muy fuerte podría moverla... o no.");
+  else if(ch==="B") say("Un banco de madera. Te sientas un momento. Qué paz.");
+  else if(ch==="L") say("Una farola de la isla. Funciona con energía de bola de poder.");
+}
+function npcTalk(npc){
+  const isla=ISLAS[S.islaActual-1];
+  npc.dir=[1,0,3,2][player.dir];
+  if(npc.kind==="trainer"){
+    if(npc.beaten){ say(`${npc.name}: "¡Buen combate! Sigue entrenando."`); return; }
+    say([`${npc.name}: "¡Eh, tú! ¡Te reto a un combate!"`],()=>{
+      npc.beaten=true;
+      const lvl=isla.lvl[0]+((Math.random()*(isla.lvl[1]-isla.lvl[0]+1))|0);
+      startBattle(newFighter(npc.name,lvl),"street");
+    });
+  } else if(npc.kind==="hidden"){
+    say([`¡Es <b>${npc.name}</b>, un luchador legendario!`,`"Demuéstrame tu fuerza y me uniré a ti."`],()=>{
+      startBattle(newFighter(npc.name,isla.lvl[1]+3),"team");
+    });
+  } else if(npc.kind==="messi"){
+    say([`🌊 Una figura emerge del cuartel submarino...`,
+         `THE GOAT: "Así que tú has vencido a mis 7 líderes."`,
+         `"Pero nadie supera al más grande de todos los tiempos."`],()=>{
+      const messi={base:"Messi",name:"THE GOAT (Messi)",type:"Legendario",lvl:50,
+        atk:55,def:42,maxhp:420,hp:420,xp:0,
+        moves:{"Golpe Serio":3,"Guantelete del Infinito":3,"Death Ball":5,"Furia de Esparta":5}};
+      startBattle(messi,"messi");
+    });
+  }
+}
+// Messi necesita entrada en CHARS para newFighter/battleSprite fallback
+CHARS["Messi"]=["Legendario",30,20,150,"X",{}];
+function enterDoor(ch){
+  const isla=ISLAS[S.islaActual-1];
+  if(ch==="1"){
+    if(S.lideresVencidos.includes(isla.lider)){ say("Ya has vencido este gimnasio. ✅"); return; }
+    const beaten=S.gymProgress[S.islaActual]||0;
+    if(beaten<4){
+      const name=STREET[(hashName(isla.nombre)+beaten)%STREET.length];
+      say([`🏟️ Luchador del gimnasio ${beaten+1}/4 te corta el paso.`],()=>{
+        const f=newFighter(name,isla.lvl[1]+1,name+" (Gym)"); f.atk+=3; f.def+=3;
+        startBattle(f,"gymfighter");
+      });
+    } else {
+      say([`El líder <b>${isla.lider}</b> te espera en el centro del dojo.`,`"¡Demuestra tu valor!"`],()=>{
+        startBattle(newFighter(isla.lider,isla.lvl[1]+4),"leader");
+      });
+    }
+  }
+  if(ch==="2"){
+    S.team.forEach(f=>{f.hp=f.maxhp; for(const m in f.moves) f.moves[m]=MOVES[m][2];});
+    say(["🏥 ¡Bienvenido! Tu equipo ha sido curado por completo.","¡Vuelve cuando quieras!"]); save();
+  }
+  if(ch==="3") shopModal();
+}
+function shopModal(){
+  openModal(`<h2>🛒 Tienda — tienes ${S.dinero} 💰</h2>`+
+    Object.entries(ITEMS).filter(([,d])=>d.precio>0).map(([it,d])=>
+      `<button onclick="buyItem('${it}')">${it} — ${d.precio}💰 <span class="small">(tienes ${S.bag[it]||0})</span></button>`).join("")+
+    `<button onclick="closeModal()">Salir</button>`);
+}
+function buyItem(it){
+  if(S.dinero<ITEMS[it].precio){ closeModal(); say("No tienes suficiente dinero."); return; }
+  S.dinero-=ITEMS[it].precio; S.bag[it]=(S.bag[it]||0)+1; shopModal(); save();
+}
+function portSign(){
+  const maxIsla=S.lideresVencidos.length+1;
+  openModal(`<h2>⛵ Puerto — ¿a qué isla viajas?</h2>`+
+    ISLAS.map(i=>{
+      const done=S.lideresVencidos.includes(i.lider);
+      const locked=i.n>maxIsla&&!S.bag["Vuelo"];
+      return `<button ${locked?"disabled":""} onclick="travelTo(${i.n})">${done?"✅":locked?"🔒":"🏝️"} Isla ${i.n} — ${i.nombre} <span class="small">Nv ${i.lvl[0]}–${i.lvl[1]}</span></button>`;
+    }).join("")+`<button onclick="closeModal()">Cancelar</button>`);
+}
+function travelTo(n){
+  S.islaActual=n; closeModal(); setupIsland();
+  say(`⛵ Llegas a <b>${ISLAS[n-1].nombre}</b>.`); save();
+}
+function shrine(){
+  if(S.bolas.length===7&&!S.deseo){
+    openModal(`<h2>🐉 ¡Shenron aparece! "PIDE TU DESEO..."</h2>
+      <button onclick="grantWish('movimiento')">🥋 Un movimiento TOP (Golpe Serio)</button>
+      <button onclick="grantWish('dinero')">💰 15.000 monedas</button>
+      <button onclick="grantWish('objeto')">🎁 Objetos raros (pociones FULL + Vuelo)</button>`);
+    return;
+  }
+  openModal(`<h2>🌟 Santuario de los Míticos</h2>
+    <p class="small">Bolas: ${S.bolas.length}/7 · Dinero: ${S.dinero} · Nv medio: ${avgLvl()}</p>`+
+    Object.keys(CHARS).filter(n=>CHARS[n][4]==="E").map(n=>{
+      const [b,d,l]=CHARS[n][5].req; const done=S.reclutados.includes(n);
+      return `<button ${done?"disabled":""} onclick="challengeMythic('${n}')">${done?"✅ ":""}${n} <span class="small">(${b} bolas${d?`, ${d}💰`:""}${l?`, Nv medio ${l}`:""})</span></button>`;
+    }).join("")+`<button onclick="closeModal()">Salir</button>`);
+}
+const avgLvl=()=>Math.round(S.team.reduce((a,f)=>a+f.lvl,0)/S.team.length);
+function challengeMythic(name){
+  const [b,d,l]=CHARS[name][5].req;
+  if(S.bolas.length<b){ closeModal(); say(`${name} requiere ${b} bolas de poder.`); return; }
+  if(S.dinero<d){ closeModal(); say(`${name} requiere ${d} monedas.`); return; }
+  if(avgLvl()<l){ closeModal(); say(`${name} requiere nivel medio ${l}.`); return; }
+  closeModal();
+  say([`El santuario brilla...`,`¡<b>${name}</b> responde a tu llamada!`],()=>{
+    if(d){ S.dinero-=d; }
+    startBattle(newFighter(name,Math.max(avgLvl()+5,25)),"mythic");
+  });
+}
+function grantWish(w){
+  S.deseo=w; closeModal();
+  if(w==="movimiento"){ say(["🐉 Shenron ruge...","Te concede el movimiento legendario <b>Golpe Serio</b>."],()=>chooseTopLearner("Golpe Serio")); }
+  if(w==="dinero"){ S.dinero+=15000; say(["🐉 Shenron ruge...","💰 ¡Te concede 15.000 monedas!"]); }
+  if(w==="objeto"){ S.bag["Poción FULL"]=(S.bag["Poción FULL"]||0)+3; S.bag["Vuelo"]=1;
+    say(["🐉 Shenron ruge...","🎁 Recibes 3× Poción FULL y el objeto <b>Vuelo</b> (viaja a cualquier isla)."]); }
+  save();
+}
+function mainMenu(){
+  openModal(`<h2>📋 MENÚ</h2>
+    <button onclick="teamModal()">👥 Equipo (${S.team.length}/5)</button>
+    <button onclick="bagModal()">🎒 Mochila</button>
+    <button onclick="dexModal()">📕 Pokédex (${S.pokedex.length}/${Object.keys(CHARS).length-1})</button>
+    <button onclick="closeModal()">Cerrar</button>
+    <p class="small">💰 ${S.dinero} · Bolas ${S.bolas.length}/7 ${S.bolas.map(b=>b.split(" ")[0]).join("")}</p>`);
+}
+function teamModal(){
+  openModal(`<h2>👥 Equipo — activo: ${activeF().name}</h2>`+
+    S.team.map((f,i)=>{
+      const moves=Object.entries(f.moves).map(([m,pp])=>`${TYPE_ICON[MOVES[m][0]]}${m}(${pp})`).join(" · ");
+      const pend=f.pendingMove?`<br><span class="small">⚠️ Quiere aprender ${f.pendingMove}</span>`:"";
+      return `<button onclick="${f.pendingMove?`learnMoveFlow(${i},'${f.pendingMove}')`:`S.active=${i};refreshActive();teamModal()`}">${i===S.active?"▶ ":""}${f.name} <span class="small">Nv ${f.lvl} · ${f.hp}/${f.maxhp} PS · ATK ${f.atk} · DEF ${f.def}<br>${moves}</span>${pend}</button>`;
+    }).join("")+`<button onclick="mainMenu()">↩ Volver</button>`);
+}
+function refreshActive(){ player.sheet=makeCharSheet(activeF().base,activeF().name); }
+function bagModal(){
+  openModal(`<h2>🎒 Mochila</h2>`+
+    (Object.entries(S.bag).map(([it,q])=>
+      `<button onclick="useFromBag('${it}')">${it} ×${q}</button>`).join("")||"<p>Vacía</p>")+
+    `<button onclick="mainMenu()">↩ Volver</button>`);
+}
+function useFromBag(it){
+  const def=ITEMS[it];
+  if(def&&def.key){ closeModal(); say(it==="Vuelo"?"🪽 Con Vuelo puedes viajar a cualquier isla desde el cartel del puerto.":"🚲 ¡Pedalea con estilo!"); return; }
+  useItemOn(it,activeF()); bagModal();
+}
+function dexModal(){
+  openModal(`<h2>📕 Pokédex ${S.pokedex.length}/${Object.keys(CHARS).length-1}</h2>
+    <div class="row2">`+
+    Object.keys(CHARS).filter(n=>n!=="Messi").map(n=>`<div style="padding:3px 6px;${S.pokedex.includes(n)?"":"opacity:.35"}">${S.pokedex.includes(n)?"●":"○"} ${n}</div>`).join("")+
+    `</div><button onclick="mainMenu()">↩ Volver</button>`);
+}
+
+/* ================================================================
+   MOTOR
+================================================================ */
+const keys={};
+addEventListener("keydown",e=>{
+  if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key)) e.preventDefault();
+  keys[e.key]=true;
+  if(mode==="dialog"&&(e.key==="z"||e.key==="Z"||e.key===" "||e.key==="Enter")) nextDlg();
+  else if(mode==="world"&&(e.key==="z"||e.key==="Z"||e.key===" ")) interact();
+  else if(mode==="world"&&e.key==="Enter") mainMenu();
+  else if(mode==="modal"&&e.key==="Escape") closeModal();
+});
+addEventListener("keyup",e=>keys[e.key]=false);
+document.querySelectorAll(".tbtn").forEach(b=>{
+  const k=b.dataset.k; if(!k) return;
+  const down=e=>{e.preventDefault();
+    if(k==="z"){ if(mode==="dialog")nextDlg(); else if(mode==="world")interact(); }
+    else if(k==="Enter"){ if(mode==="world")mainMenu(); else if(mode==="dialog")nextDlg(); }
+    else keys[k]=true; };
+  const up=e=>{e.preventDefault(); if(k!=="z"&&k!=="Enter") keys[k]=false;};
+  b.addEventListener("touchstart",down); b.addEventListener("touchend",up);
+  b.addEventListener("mousedown",down); b.addEventListener("mouseup",up); b.addEventListener("mouseleave",up);
+});
+document.getElementById("dialog").addEventListener("click",()=>{ if(mode==="dialog") nextDlg(); });
+
+function canWalk(x,y){
+  if(x<0||y<0||x>=MW||y>=MH) return false;
+  const ch=tileAt(x,y);
+  if("123".includes(ch)){
+    const [dx,dy]=BUILDINGS[ch].door;
+    return x===dx&&y===dy;
+  }
+  if(SOLID(ch)) return false;
+  if(npcs.some(n=>n.x===x&&n.y===y)) return false;
+  return true;
+}
+function tryStep(){
+  if(player.moving||mode!=="world") return;
+  let d=-1;
+  if(keys.ArrowDown)d=0; else if(keys.ArrowUp)d=1; else if(keys.ArrowLeft)d=2; else if(keys.ArrowRight)d=3;
+  if(d<0){ player.frame=0; return; }
+  player.dir=d;
+  const v=[[0,1],[0,-1],[-1,0],[1,0]][d];
+  const nx=player.tx+v[0], ny=player.ty+v[1];
+  const ch=tileAt(nx,ny);
+  if("123".includes(ch)){
+    const [dx,dy]=BUILDINGS[ch].door;
+    if(nx===dx&&ny===dy){ enterDoor(ch); return; }
+  }
+  if(!canWalk(nx,ny)) return;
+  player.moving=true; player.mx=v[0]; player.my=v[1]; player.prog=0;
+  player.tx=nx; player.ty=ny;
+}
+function updatePlayer(dt){
+  if(!player.moving){ tryStep(); return; }
+  player.prog+=dt*6.5;
+  if(player.prog>=1){
+    player.prog=0; player.moving=false;
+    player.x=player.tx*T; player.y=player.ty*T;
+    onStep(); return;
+  }
+  player.x=(player.tx-player.mx*(1-player.prog))*T;
+  player.y=(player.ty-player.my*(1-player.prog))*T;
+  player.frame=(player.frame+dt*9)%4;
+}
+function onStep(){
+  save();
+  const ch=tileAt(player.tx,player.ty);
+  if(ch==="H"&&Math.random()<.13){
+    const isla=ISLAS[S.islaActual-1];
+    const raros=RARES.filter(r=>!S.rarosVistos.includes(r[0]));
+    if(Math.random()<.12&&raros.length){
+      const [nom,txt]=raros[(Math.random()*raros.length)|0];
+      S.rarosVistos.push(nom);
+      if(nom==="Sonic")S.team.forEach(f=>f.atk+=2);
+      if(nom==="Pikachu")S.team.forEach(f=>{for(const m in f.moves)f.moves[m]=MOVES[m][2];});
+      if(nom==="Dende")S.team.forEach(f=>f.hp=f.maxhp);
+      if(nom==="Popeye")activeF().atk+=3;
+      if(nom==="Capitán América")activeF().def+=3;
+      say(["✨ ¡Encuentro raro!",txt]); save(); return;
+    }
+    const name=STREET[(Math.random()*STREET.length)|0];
+    const lvl=isla.lvl[0]+((Math.random()*(isla.lvl[1]-isla.lvl[0]+1))|0);
+    startBattle(newFighter(name,lvl),"street");
+  } else if((ch==="G"||ch==="P"||ch==="S")&&Math.random()<.015){
+    const drops=["Poción 10","Poción 20","Poción 50","Restaurador PP"];
+    const it=drops[(Math.random()*drops.length)|0];
+    S.bag[it]=(S.bag[it]||0)+1;
+    say(`🎁 ¡Encuentras <b>${it}</b> en el suelo!`); save();
+  }
+}
+let waterFrame=0,tAcc=0,npcAcc=0,grassSeed=[];
+for(let y=0;y<MH;y++){ grassSeed[y]=[]; for(let x=0;x<MW;x++) grassSeed[y][x]=(x*7+y*13)%2; }
+function drawSpriteShadow(x,y){
+  cx.fillStyle="rgba(20,40,15,.35)";
+  cx.beginPath(); cx.ellipse(x+T/2,y+T-3,11,4,0,0,7); cx.fill();
+}
+function drawWorld(){
+  const isla=ISLAS[S.islaActual-1];
+  for(let y=0;y<MH;y++) for(let x=0;x<MW;x++){
+    const ch=MAPSTR[y][x]; let img;
+    switch(ch){
+      case "G": img=TILES.grass[grassSeed[y][x]]; break;
+      case "H": img=TILES.tall; break;
+      case "P": img=TILES.path; break;
+      case "F": img=TILES.flower; break;
+      case "S": img=TILES.sand; break;
+      case "W": img=TILES.water[waterFrame]; break;
+      case "T": img=TILES.tree; break;
+      case "L": img=TILES.lamp; break;
+      case "B": img=TILES.bench; break;
+      case "R": img=TILES.rock; break;
+      case "X": img=TILES.sign; break;
+      case "M": img=TILES.shrine; break;
+      default: img=buildingTile(ch,x,y);
+    }
+    cx.drawImage(img,x*T,y*T);
+  }
+  // sombras proyectadas de edificios (franja sur)
+  for(let y=1;y<MH;y++) for(let x=0;x<MW;x++){
+    const above=MAPSTR[y-1][x], here=MAPSTR[y][x];
+    if("123".includes(above)&&!"123".includes(here)){
+      const sg=cx.createLinearGradient(0,y*T,0,y*T+14);
+      sg.addColorStop(0,"rgba(10,20,8,.38)"); sg.addColorStop(1,"rgba(10,20,8,0)");
+      cx.fillStyle=sg; cx.fillRect(x*T,y*T,T,14);
+    }
+  }
+  // NPCs con sombra
+  npcs.forEach(n=>{
+    drawSpriteShadow(n.x*T,n.y*T);
+    const fr=[0,1,0,3][(npcAcc|0)%4]; // bob idle suave
+    cx.drawImage(n.sheet[n.dir][n.kind==="trainer"?0:fr],n.x*T-2,n.y*T-16);
+    if(n.kind==="hidden"||n.kind==="messi"){
+      cx.fillStyle="#ffd860"; cx.font="bold 16px monospace";
+      cx.fillText("!",n.x*T+13,n.y*T-18+Math.sin(npcAcc*2)*3); }
+  });
+  // jugador con sombra
+  drawSpriteShadow(player.x,player.y);
+  const pf=player.moving?[0,1,2,3][player.frame|0]:0;
+  cx.drawImage(player.sheet[player.dir][pf],player.x-2,player.y-16);
+  if(isla.tint){ cx.fillStyle=isla.tint; cx.fillRect(0,0,MW*T,MH*T); }
+  cx.drawImage(vignette,0,0);
+  document.getElementById("hud").textContent=
+    `🏝️ ${isla.nombre} · 💰${S.dinero} · 🔮${S.bolas.length}/7 · ${activeF().name} Nv${activeF().lvl} (${activeF().hp}/${activeF().maxhp} PS) · [Flechas] mover · [Z/A] hablar · [Enter] menú`;
+}
+let last=0;
+function loop(ts){
+  const dt=Math.min(.05,(ts-last)/1000); last=ts;
+  if(S){
+    if(mode==="battle"&&B){ drawBattle(dt); }
+    else {
+      tAcc+=dt; npcAcc+=dt*2;
+      if(tAcc>.25){ tAcc=0; waterFrame=(waterFrame+1)%4; }
+      if(mode==="world") updatePlayer(dt);
+      drawWorld();
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ================================================================
+   TÍTULO
+================================================================ */
+function titleScreen(){
+  mode="modal";
+  const hasSave=!!localStorage.getItem("islas7v2");
+  openModal(`<h2>⚔️ LAS 7 ISLAS — RPG</h2>
+    <p class="small">Explora, combate en la hierba alta, vence los 7 gimnasios, reúne las bolas de poder y descubre quién mueve los hilos...</p>
+    ${hasSave?`<button onclick="continueGame()">▶️ Continuar partida</button>`:""}
+    <h2 style="margin-top:10px">Nueva partida — elige tu inicial:</h2>`+
+    STARTERS.map(n=>{const [t,a,d,h]=CHARS[n];
+      return `<button onclick="startNew('${n}')">${TYPE_ICON[t]} ${n} <span class="small">${t} · ATK ${a} · DEF ${d} · HP ${h}</span></button>`;}).join(""));
+}
+function startNew(starter){
+  localStorage.removeItem("islas7v2");
+  S=defaultState(starter);
+  player.sheet=makeCharSheet(starter);
+  player.tx=S.px; player.ty=S.py; player.x=S.px*T; player.y=S.py*T;
+  setupIsland(); closeModal();
+  say([`¡Has elegido a <b>${starter}</b>!`,
+       "Bienvenido a la Isla Dojo. Camina con las flechas.",
+       "La hierba alta esconde rivales. El edificio azul es el GIMNASIO.",
+       "La casa roja te cura, la verde es la tienda. ¡Suerte!"]);
+}
+function continueGame(){
+  load();
+  player.sheet=makeCharSheet(S.team[S.active].base,S.team[S.active].name);
+  player.tx=S.px; player.ty=S.py; player.x=S.px*T; player.y=S.py*T;
+  setupIsland(); closeModal();
+  say(`¡Bienvenido de nuevo a ${ISLAS[S.islaActual-1].nombre}!`);
+}
+window.__dbg=()=>({tx:player.tx,ty:player.ty,mode,isla:S&&S.islaActual,team:S&&S.team.map(f=>f.name+" Nv"+f.lvl)});
+window.__testBattle=(name,lvl)=>startBattle(newFighter(name,lvl||8),"street");
+Object.assign(window,{closeModal,learnMoveFlow,forgetAndLearn,doRecruit,swapMember,buyItem,travelTo,
+  challengeMythic,grantWish,mainMenu,teamModal,bagModal,dexModal,useFromBag,startNew,continueGame,shopModal,refreshActive});
+
+titleScreen();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,3257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Earth</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c10;
+    --bg2: #0d1318;
+    --bg3: #111920;
+    --border: #1e2d3a;
+    --accent: #00c8ff;
+    --accent-glow: rgba(0, 200, 255, 0.1);
+    --accent2: #00ff9d;
+    --accent2-glow: rgba(0, 255, 157, 0.1);
+    --accent3: #ff6b35;
+    --text: #e8eef2;
+    --text2: #7a9bac;
+    --text3: #3d5a6b;
+    --danger: #ff4444;
+    --warning: #ffaa00;
+    --success: #00ff9d;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,200,255,0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,200,255,0.02) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Glow top */
+  body::after {
+    content: '';
+    position: fixed;
+    top: -200px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 800px;
+    height: 400px;
+    background: radial-gradient(ellipse, rgba(0,200,255,0.06) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #app { position: relative; z-index: 1; }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8,12,16,0.9);
+    backdrop-filter: blur(10px);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, var(--accent), var(--accent2), var(--accent3), var(--accent));
+    animation: spin 8s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .logo h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .logo span {
+    font-size: 11px;
+    color: var(--text3);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    display: block;
+    margin-top: 1px;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .status-pill.idle { color: var(--text2); }
+  .status-pill.running { color: var(--accent); border-color: var(--accent); }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .status-pill.running .dot { animation: pulse 1s infinite; }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.2; } }
+
+  /* NAVIGATION */
+  nav {
+    display: flex;
+    gap: 2px;
+    padding: 16px 32px 0;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8,12,16,0.5);
+  }
+
+  .tab {
+    padding: 8px 20px 12px;
+    cursor: pointer;
+    color: var(--text2);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    user-select: none;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ASK / RAG STYLES */
+  .chat-container {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 250px);
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .message {
+    max-width: 85%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .message.user {
+    align-self: flex-end;
+  }
+
+  .message.system {
+    align-self: flex-start;
+  }
+
+  .message-bubble {
+    padding: 16px 20px;
+    border-radius: 4px;
+    font-size: 13px;
+    line-height: 1.6;
+    position: relative;
+  }
+
+  .user .message-bubble {
+    background: var(--accent-glow);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+  }
+
+  .system .message-bubble {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .message-meta {
+    font-size: 10px;
+    font-family: 'DM Mono';
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text3);
+  }
+
+  .user .message-meta { text-align: right; }
+
+  .chat-input-area {
+    padding: 20px 32px;
+    border-top: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+    display: flex;
+    gap: 16px;
+  }
+
+  .chat-input {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px 20px;
+    color: #fff;
+    font-family: 'DM Mono';
+    font-size: 13px;
+    outline: none;
+  }
+
+  .chat-input:focus { border-color: var(--accent); }
+
+  .citation-list {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .citation-item {
+    font-size: 11px;
+    color: var(--accent2);
+    cursor: pointer;
+    text-decoration: underline;
+    opacity: 0.8;
+  }
+
+  .citation-item:hover { opacity: 1; }
+
+  .thinking-pulse {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .thinking-dot {
+    width: 4px;
+    height: 4px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: thinking 1.4s infinite ease-in-out;
+  }
+
+  .thinking-dot:nth-child(2) { animation-delay: 0.2s; }
+  .thinking-dot:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes thinking {
+    0%, 80%, 100% { transform: scale(0); opacity: 0; }
+    40% { transform: scale(1); opacity: 1; }
+  }
+
+  /* GRAPH STYLES */
+  #graph-container {
+    width: 100%;
+    height: calc(100vh - 250px);
+    background: #000;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .graph-node:hover { stroke: #fff; stroke-width: 2px; cursor: pointer; }
+  .graph-link { stroke: var(--border); stroke-opacity: 0.6; }
+
+  .graph-sidebar {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 350px;
+    background: rgba(13, 19, 24, 0.95);
+    backdrop-filter: blur(10px);
+    border-left: 1px solid var(--border);
+    padding: 24px;
+    display: none;
+    flex-direction: column;
+    gap: 20px;
+    z-index: 10;
+    overflow-y: auto;
+  }
+
+  .graph-sidebar.open { display: flex; }
+
+  .entity-type-badge {
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-size: 9px;
+    text-transform: uppercase;
+    font-family: 'DM Mono';
+    letter-spacing: 0.1em;
+  }
+
+  .type-person { background: rgba(0, 200, 255, 0.1); color: #00c8ff; }
+  .type-program { background: rgba(0, 255, 157, 0.1); color: #00ff9d; }
+  .type-organization { background: rgba(255, 107, 53, 0.1); color: #ff6b35; }
+  .type-location { background: rgba(255, 170, 0, 0.1); color: #ffaa00; }
+  .type-concept { background: rgba(255, 255, 255, 0.1); color: #fff; }
+
+  /* MAIN CONTENT */
+  main {
+    padding: 32px;
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* KPI CARDS */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .kpi {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .kpi::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .kpi:nth-child(1)::before { background: var(--accent); }
+  .kpi:nth-child(2)::before { background: var(--accent2); }
+  .kpi:nth-child(3)::before { background: var(--accent3); }
+  .kpi:nth-child(4)::before { background: var(--warning); }
+
+  .kpi-label {
+    font-size: 10px;
+    color: var(--text3);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .kpi-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 1;
+    color: #fff;
+  }
+
+  /* PANELS */
+  .panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+  }
+
+  .panel-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text2);
+  }
+
+  .panel-body { padding: 20px; }
+
+  /* VIDEO CARDS GRID */
+  .video-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+  }
+
+  .video-card {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    transition: all 0.2s;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .video-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+
+  .processing-pulse {
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 10px var(--accent-glow);
+    animation: breathing 2s ease-in-out infinite;
+  }
+
+  @keyframes breathing {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.8; }
+  }
+
+  .video-thumb {
+    width: 100%;
+    aspect-ratio: 16/9;
+    background: #000;
+    position: relative;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .video-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.7;
+  }
+
+  .video-card:hover .video-thumb img { opacity: 1; }
+
+  .video-content { padding: 16px; }
+
+  .video-title {
+    font-size: 12px;
+    color: var(--text);
+    margin-bottom: 12px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 36px;
+    line-height: 1.5;
+  }
+
+  .video-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .badge {
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .badge-done { background: rgba(0, 255, 157, 0.1); color: var(--accent2); }
+  .badge-pending { background: rgba(255, 170, 0, 0.1); color: var(--warning); }
+  .badge-active, .badge-transcribing { background: rgba(0, 200, 255, 0.1); color: var(--accent); }
+  .badge-queued { background: rgba(122, 155, 172, 0.1); color: var(--text2); border: 1px solid var(--border); }
+  .badge-pending_analysis { background: rgba(255, 107, 53, 0.1); color: var(--accent3); }
+  .badge-skipped { background: rgba(255, 255, 255, 0.05); color: var(--text3); border: 1px solid var(--border); }
+
+  /* BUTTONS */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 500;
+  }
+  .btn-primary:hover { background: #33d4ff; transform: translateY(-1px); }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text2);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* SEARCH BAR */
+  .search-container {
+    position: relative;
+    max-width: 320px;
+    width: 100%;
+  }
+
+  .search-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 12px 8px 36px;
+    color: #fff;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    outline: none;
+  }
+
+  .search-input:focus { border-color: var(--accent); }
+
+  .search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text3);
+    font-size: 12px;
+  }
+
+  /* TOGGLE SWITCH */
+  .toggle {
+    width: 36px;
+    height: 18px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    position: relative;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+  .toggle.on { background: var(--accent); }
+  .toggle.off { background: var(--border); }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: white;
+    top: 3px;
+    transition: left 0.2s;
+  }
+  .toggle.on::after { left: 21px; }
+  .toggle.off::after { left: 3px; }
+
+  /* PROGRESS BAR */
+  .progress-wrapper {
+    flex: 1;
+    height: 4px;
+    background: var(--bg);
+    border-radius: 2px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid var(--border);
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+  .progress-text {
+    position: absolute;
+    right: 0;
+    top: -14px;
+    font-size: 9px;
+    color: var(--accent);
+  }
+
+  /* MODAL */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 2000;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(8px);
+  }
+  .modal-overlay.open { display: flex !important; }
+  .modal {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    width: 90%;
+    max-width: 1000px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .modal-body {
+    padding: 0;
+    overflow-y: auto;
+    flex: 1;
+    background: #000;
+  }
+  .modal-body pre {
+    padding: 24px;
+    white-space: pre-wrap;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--accent2);
+    font-family: 'DM Mono', monospace;
+  }
+
+  .log-area {
+    height: 350px;
+    background: rgba(0,0,0,0.3);
+    font-family: 'DM Mono', monospace;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    line-height: 1.6;
+    border-radius: 2px;
+  }
+
+  .log-line { border-bottom: 1px solid rgba(255,255,255,0.03); padding-bottom: 2px; }
+
+  /* NOTE LIST VIEW */
+  .note-list-container {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .note-list-item {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .note-list-item:hover {
+    border-color: var(--accent2);
+    background: rgba(0, 255, 157, 0.05);
+  }
+
+  .note-list-filename {
+    font-size: 12px;
+    color: var(--text);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    margin-right: 20px;
+  }
+
+  .note-list-date {
+    font-size: 11px;
+    color: var(--text3);
+    font-family: 'DM Mono', monospace;
+    width: 100px;
+    text-align: right;
+  }
+
+  /* NEURAL NETWORK NODES */
+  .speaker-grid-compact {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+  }
+
+  .speaker-node {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    overflow: hidden;
+  }
+
+  .speaker-node:hover {
+    border-color: var(--text2);
+    background: var(--bg3);
+  }
+
+  .speaker-node.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 15px var(--accent-glow);
+  }
+
+  .node-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .node-icon {
+    width: 32px;
+    height: 32px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    color: var(--text3);
+    transition: all 0.3s;
+  }
+
+  .speaker-node.active .node-icon {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0, 200, 255, 0.1);
+    box-shadow: 0 0 10px var(--accent-glow);
+  }
+
+  .node-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .node-name {
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .node-stats {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 4px;
+  }
+
+  .node-meta {
+    font-size: 10px;
+    color: var(--text3);
+    font-family: 'DM Mono';
+    text-transform: uppercase;
+  }
+
+  .node-progress-bg {
+    width: 100%;
+    height: 3px;
+    background: var(--bg);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+
+  .node-progress-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width 1s ease-out;
+    box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  .node-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .node-status-label {
+    font-size: 9px;
+    font-family: 'DM Mono';
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .speaker-node.active .node-status-label { color: var(--accent); }
+  .speaker-node:not(.active) .node-status-label { color: var(--text3); }
+
+  /* TOGGLE SWITCH NEURAL */
+  .node-toggle {
+    width: 32px;
+    height: 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    position: relative;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+
+  .node-toggle.on {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .node-toggle::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 8px;
+    height: 8px;
+    background: var(--text3);
+    border-radius: 50%;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .node-toggle.on::after {
+    left: 20px;
+    background: #fff;
+  }
+
+  /* UTILS */
+  .mb-32 { margin-bottom: 32px; }
+  .gap-16 { gap: 16px; }
+  .radar-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .radar-card {
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .radar-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; width: 4px; height: 100%;
+    background: var(--accent);
+  }
+  .radar-card.severity-high::before { background: var(--danger); }
+  .radar-card.severity-medium::before { background: var(--accent3); }
+  
+  .radar-topic {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text3);
+    margin-bottom: 12px;
+  }
+  .radar-comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin: 16px 0;
+  }
+  .radar-claim {
+    padding: 12px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .radar-speaker {
+    font-size: 11px;
+    color: var(--accent);
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
+  .radar-summary {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px dashed var(--border);
+    font-size: 14px;
+    color: var(--text2);
+  }
+  .radar-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 16px;
+  }
+  .timeline-container {
+    margin-top: 40px;
+    position: relative;
+  }
+  .timeline-track {
+    display: flex;
+    gap: 32px;
+    overflow-x: auto;
+    padding: 40px 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .timeline-event {
+    min-width: 280px;
+    max-width: 280px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    position: relative;
+  }
+  .timeline-event::before {
+    content: '';
+    position: absolute;
+    top: -24px; left: 20px; width: 2px; height: 24px;
+    background: var(--border);
+  }
+  .timeline-event::after {
+    content: '';
+    position: absolute;
+    top: -30px; left: 16px; width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+  .timeline-date {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    margin-bottom: 8px;
+    font-weight: bold;
+  }
+  .timeline-desc {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text2);
+  }
+  .timeline-heatmap {
+    height: 8px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 4px;
+    margin-bottom: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .heatmap-dot {
+    position: absolute;
+    top: 0; width: 2px; height: 100%;
+    background: var(--accent);
+    opacity: 0.5;
+  }
+  
+  .cred-bar {
+    height: 4px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 2px;
+    display: flex;
+    overflow: hidden;
+    margin: 8px 0;
+  }
+  .cred-segment { height: 100%; }
+  .cred-v { background: #00ff9d; }
+  .cred-d { background: #ff4d4d; }
+  .cred-u { background: #888; }
+  
+  .speaker-profile-grid {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 32px;
+  }
+  .claim-list-item {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    padding: 16px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }
+
+  /* TOAST NOTIFICATIONS */
+  #toast {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%) translateY(100px);
+    background: rgba(13, 19, 24, 0.95);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    z-index: 9999;
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 8px 32px rgba(0, 200, 255, 0.15);
+    pointer-events: none;
+    max-width: 500px;
+    text-align: center;
+  }
+  #toast.show {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+  }
+
+  /* VERTICAL TIMELINE */
+  .timeline-vertical {
+    position: relative;
+    padding: 20px 0;
+  }
+  .timeline-vertical::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0; bottom: 0;
+    width: 2px;
+    background: var(--border);
+    transform: translateX(-50%);
+  }
+  .tl-event {
+    position: relative;
+    width: 45%;
+    padding: 16px 20px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 24px;
+    transition: all 0.2s;
+  }
+  .tl-event:hover {
+    border-color: var(--accent);
+    background: rgba(0, 200, 255, 0.03);
+  }
+  .tl-event.left { margin-left: 0; margin-right: auto; }
+  .tl-event.right { margin-left: auto; margin-right: 0; }
+  .tl-event::before {
+    content: '';
+    position: absolute;
+    top: 20px;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--bg);
+    z-index: 2;
+  }
+  .tl-event.left::before { right: -32px; }
+  .tl-event.right::before { left: -32px; }
+  .tl-event::after {
+    content: '';
+    position: absolute;
+    top: 24px;
+    width: 20px; height: 2px;
+    background: var(--border);
+  }
+  .tl-event.left::after { right: -20px; }
+  .tl-event.right::after { left: -20px; }
+  .tl-event .tl-date {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    font-weight: bold;
+    margin-bottom: 6px;
+  }
+  .tl-event .tl-desc {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text);
+  }
+  .tl-cat {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-top: 10px;
+  }
+  .tl-cat-uap_sighting { background: rgba(0,200,255,0.15); color: #00c8ff; }
+  .tl-cat-government_action { background: rgba(255,107,53,0.15); color: #ff6b35; }
+  .tl-cat-disclosure { background: rgba(0,255,157,0.15); color: #00ff9d; }
+  .tl-cat-scientific { background: rgba(255,170,0,0.15); color: #ffaa00; }
+  .tl-cat-personal { background: rgba(255,255,255,0.1); color: #aaa; }
+  .tl-filters {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+  .tl-filters select, .tl-filters input {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 4px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+  }
+  .tl-sig {
+    display: flex;
+    gap: 2px;
+    margin-top: 8px;
+  }
+  .tl-sig-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+  }
+  .tl-sig-dot.filled { background: var(--accent); }
+  .tl-sig-dot.empty { background: var(--border); }
+
+  /* CLAIMS BROWSER */
+  .claims-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .claims-table th {
+    text-align: left;
+    padding: 10px 12px;
+    font-family: 'Syne', sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--text3);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    border-bottom: 1px solid var(--border);
+  }
+  .claims-table td {
+    padding: 12px;
+    font-size: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    vertical-align: top;
+  }
+  .claims-table tr:hover {
+    background: rgba(0,200,255,0.03);
+  }
+  .claims-table .claim-actions {
+    display: flex;
+    gap: 4px;
+  }
+  .claims-table .claim-actions button {
+    padding: 3px 8px;
+    font-size: 9px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: transparent;
+    cursor: pointer;
+    font-family: 'DM Mono';
+    transition: all 0.15s;
+  }
+  .claims-table .claim-actions .verify-btn { color: #00ff9d; }
+  .claims-table .claim-actions .verify-btn:hover { background: rgba(0,255,157,0.1); border-color: #00ff9d; }
+  .claims-table .claim-actions .debunk-btn { color: #ff4d4d; }
+  .claims-table .claim-actions .debunk-btn:hover { background: rgba(255,77,77,0.1); border-color: #ff4d4d; }
+  .radar-tabs {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 24px;
+  }
+  .radar-tab {
+    padding: 8px 20px;
+    cursor: pointer;
+    color: var(--text3);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+  }
+  .radar-tab:hover { color: var(--text); }
+  .radar-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .conf-bar {
+    width: 60px;
+    height: 4px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: 6px;
+  }
+  .conf-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  /* OVERVIEW WIDGETS */
+  .overview-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .overview-widget {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .overview-widget .widget-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text3);
+  }
+  .overview-widget .widget-body {
+    padding: 12px 16px;
+    max-height: 280px;
+    overflow-y: auto;
+  }
+  .activity-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+  }
+  .activity-item:last-child { border-bottom: none; }
+  .activity-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .activity-text {
+    font-size: 12px;
+    color: var(--text);
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .activity-date {
+    font-size: 10px;
+    color: var(--text3);
+    font-family: 'DM Mono';
+    flex-shrink: 0;
+  }
+
+  /* RENDERED NOTE MODAL */
+  .note-rendered {
+    padding: 32px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    line-height: 1.8;
+    color: var(--text);
+  }
+  .note-rendered h1 { font-family: 'Syne'; font-size: 22px; color: #fff; font-weight: 800; margin: 0 0 16px 0; }
+  .note-rendered h2 { font-family: 'Syne'; font-size: 16px; color: var(--accent); font-weight: 700; margin: 28px 0 12px 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .note-rendered h3 { font-family: 'Syne'; font-size: 14px; color: var(--accent2); font-weight: 600; margin: 20px 0 8px 0; }
+  .note-rendered p { margin: 8px 0; }
+  .note-rendered ul, .note-rendered ol { margin: 8px 0; padding-left: 24px; }
+  .note-rendered li { margin: 4px 0; }
+  .note-rendered blockquote { border-left: 3px solid var(--accent); padding: 8px 16px; margin: 12px 0; background: rgba(0,200,255,0.05); border-radius: 0 4px 4px 0; font-style: italic; color: var(--text2); }
+  .note-rendered code { background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 3px; font-size: 12px; }
+  .note-rendered pre { background: rgba(0,0,0,0.4); border: 1px solid var(--border); border-radius: 4px; padding: 16px; overflow-x: auto; margin: 12px 0; }
+  .note-rendered pre code { background: none; padding: 0; }
+  .note-rendered strong { color: #fff; }
+  .note-rendered a { color: var(--accent); text-decoration: underline; }
+  .note-rendered hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+  .note-rendered table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  .note-rendered th, .note-rendered td { padding: 8px 12px; border: 1px solid var(--border); text-align: left; font-size: 12px; }
+  .note-rendered th { background: rgba(255,255,255,0.05); color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app">
+
+<header>
+  <div class="logo">
+    <div class="logo-icon"></div>
+    <div>
+      <h1>Project Earth</h1>
+      <span>Neural Intelligence Pipeline</span>
+    </div>
+  </div>
+  
+  <div class="search-container">
+    <span class="search-icon">🔍</span>
+    <input type="text" class="search-input" placeholder="Search knowledge graph (Cmd+K)..." id="global-search">
+  </div>
+
+  <div class="header-right">
+    <div class="status-pill idle" id="status-pill">
+      <div class="dot"></div>
+      <span id="status-text">System Idle</span>
+    </div>
+    <button class="btn btn-primary" id="run-btn" onclick="runPipeline()">▶ Execute Pipeline</button>
+    <button class="btn btn-danger" id="stop-btn" onclick="stopPipeline()" style="display:none">■ Abort</button>
+  </div>
+</header>
+
+<nav>
+  <div class="tab active" onclick="showTab('dashboard')">Overview</div>
+  <div class="tab" onclick="showTab('videos')">Repository</div>
+  <div class="tab" onclick="showTab('notes')">Knowledge Vault</div>
+  <div class="tab" onclick="showTab('graph')">Graph</div>
+  <div class="tab" onclick="showTab('ask')">Ask</div>
+  <div class="tab" onclick="showTab('radar')">Radar</div>
+  <div class="tab" onclick="showTab('timeline')">Timeline</div>
+  <div class="tab" onclick="showTab('speakers')">Network</div>
+  <div class="tab" onclick="showTab('content')">Content Lab</div>
+  <div class="tab" onclick="showTab('add')">Ingest Source</div>
+</nav>
+
+<main>
+
+  <!-- DASHBOARD -->
+  <div class="page active" id="page-dashboard">
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="kpi-label">Connected Speakers</div>
+        <div class="kpi-value" id="kpi-speakers">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Intelligence Sources</div>
+        <div class="kpi-value" id="kpi-videos">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Awaiting Synthesis</div>
+        <div class="kpi-value" id="kpi-pending">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Knowledge Artifacts</div>
+        <div class="kpi-value" id="kpi-notes">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Radar Alerts</div>
+        <div class="kpi-value" id="kpi-radar" style="color: var(--danger);">0</div>
+      </div>
+    </div>
+
+    <div class="overview-grid">
+      <div class="overview-widget">
+        <div class="widget-header">📡 Recent Activity</div>
+        <div class="widget-body" id="overview-activity">
+          <div style="color: var(--text3); font-size: 12px;">Loading...</div>
+        </div>
+      </div>
+      <div class="overview-widget">
+        <div class="widget-header">👥 Top Speakers</div>
+        <div class="widget-body" id="overview-speakers">
+          <div style="color: var(--text3); font-size: 12px;">Loading...</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">System Logs</span>
+        <button class="btn btn-ghost" style="padding: 4px 10px; font-size: 11px;" onclick="clearLog()">Clear Terminal</button>
+      </div>
+      <div class="panel-body">
+        <div class="log-area" id="log-area" style="font-family: 'DM Mono', monospace;">
+          <div class="log-line" style="color:var(--text3)"> System initialized. Awaiting user command...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIDEOS -->
+  <div class="page" id="page-videos">
+    <div class="flex items-center justify-between mb-32">
+      <h2 style="font-family: 'Syne', sans-serif; font-size: 24px; font-weight: 800;">Repository</h2>
+      <div class="flex gap-16" style="align-items: center;">
+        <button id="transcribe-all-btn" class="btn btn-primary" onclick="transcribeAllFindings()" style="display: none; font-size: 10px; padding: 8px 12px; white-space: nowrap;">🎙️ Transcribe All Findings</button>
+        <button id="analyze-all-btn" class="btn btn-primary" onclick="analyzeAllPending()" style="display: none; font-size: 10px; padding: 8px 12px; white-space: nowrap; background: var(--accent2); color: #000;">🧠 Analyze All Pending</button>
+        <select id="filter-status" onchange="loadVideos()" style="background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 8px 16px; border-radius: 4px; font-family: 'Syne', sans-serif; font-weight: 700; font-size: 11px; text-transform: uppercase;">
+          <option value="active" selected>Findings</option>
+          <option value="transcribing">In Process</option>
+          <option value="queued">Queue</option>
+          <option value="pending_analysis">Ready to analyze</option>
+          <option value="done">Completed</option>
+          <option value="skipped">Skipped</option>
+        </select>
+      </div>
+    </div>
+    <div class="video-grid" id="video-list">
+      <!-- Dynamic Content -->
+    </div>
+  </div>
+
+  <!-- NOTES -->
+  <div class="page" id="page-notes">
+    <!-- Header -->
+    <div style="margin-bottom: 24px;">
+      <h2 style="font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.15em; color: var(--text2); margin-bottom: 20px;">Knowledge Vault</h2>
+
+      <!-- Filter Bar -->
+      <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+        <select id="filter-note-speaker" onchange="loadNotes()" style="background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 7px 14px; border-radius: 4px; font-family: 'DM Mono', monospace; font-size: 11px; min-width: 200px;">
+          <option value="">▾ All Entities</option>
+        </select>
+        <select id="filter-note-tag" onchange="loadNotes()" style="background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 7px 14px; border-radius: 4px; font-family: 'DM Mono', monospace; font-size: 11px; min-width: 200px;">
+          <option value="">▾ All Concepts</option>
+        </select>
+        <span id="vault-count" style="font-family: 'DM Mono'; font-size: 10px; color: var(--text3); align-self: center; margin-left: auto; letter-spacing: 0.1em;"></span>
+      </div>
+    </div>
+
+    <!-- Table Header -->
+    <div style="display: flex; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--border); margin-bottom: 4px;">
+      <span style="flex: 0 0 90px; font-family: 'Syne'; font-size: 9px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 0.15em;">Date</span>
+      <span style="flex: 0 0 160px; font-family: 'Syne'; font-size: 9px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 0.15em;">Entity</span>
+      <span style="flex: 1; font-family: 'Syne'; font-size: 9px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 0.15em;">Title</span>
+      <span style="flex: 0 0 80px; font-family: 'Syne'; font-size: 9px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 0.15em; text-align: right;">Tags</span>
+    </div>
+
+    <!-- List -->
+    <div id="note-list" style="display: flex; flex-direction: column; gap: 2px;">
+      <!-- Dynamic -->
+    </div>
+  </div>
+
+  <!-- ASK -->
+  <div class="page" id="page-ask">
+    <div class="flex items-center justify-between mb-32">
+      <h2 style="font-family: 'Syne', sans-serif; font-size: 24px; font-weight: 800;">Intelligence Synthesis</h2>
+    </div>
+
+    <div class="chat-container">
+      <div class="chat-messages" id="chat-messages">
+        <div class="message system">
+          <div class="message-meta">PROJECT EARTH AI</div>
+          <div class="message-bubble">
+            Awaiting query. I can synthesize intelligence across all transcripts and notes in the vault. 
+            Ask anything about the Roswell crash, UAP technology, or specific speaker testimonies.
+          </div>
+        </div>
+      </div>
+      
+      <div class="chat-input-area">
+        <input type="text" id="ask-input" class="chat-input" placeholder="Query the intelligence vault..." onkeydown="if(event.key==='Enter') askQuestion()">
+        <button class="btn btn-primary" onclick="askQuestion()">
+          <span>Execute Query</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GRAPH -->
+  <div class="page" id="page-graph">
+    <div class="flex items-center justify-between mb-32" style="gap: 20px;">
+      <h2 style="font-family: 'Syne', sans-serif; font-size: 24px; font-weight: 800;">Intelligence Map</h2>
+      <div class="flex gap-16" style="flex: 1; justify-content: flex-end; align-items: center;">
+        <select id="graph-filter-type" onchange="updateGraphFilter()" style="background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 8px 16px; border-radius: 4px; font-family: 'Syne', sans-serif; font-weight: 700; font-size: 11px; text-transform: uppercase;">
+          <option value="all">All Entities</option>
+          <option value="person">People</option>
+          <option value="program">Programs</option>
+          <option value="organization">Organizations</option>
+          <option value="location">Locations</option>
+          <option value="concept">Concepts</option>
+        </select>
+        <button class="btn btn-ghost" onclick="rebuildGraph()" style="font-size: 10px;">⚡ Rebuild Graph</button>
+      </div>
+    </div>
+
+    <div id="graph-container">
+      <svg id="graph-svg" style="width: 100%; height: 100%;"></svg>
+      
+      <div class="graph-sidebar" id="graph-sidebar">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+          <div id="sidebar-type" class="entity-type-badge">TYPE</div>
+          <button class="btn btn-ghost" style="padding: 4px; font-size: 10px;" onclick="closeGraphSidebar()">✕</button>
+        </div>
+        <h3 id="sidebar-name" style="font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; color: #fff;">Entity Name</h3>
+        
+        <div>
+          <div class="kpi-label">Mentioned In</div>
+          <div id="sidebar-notes" style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">
+            <!-- Notes -->
+          </div>
+        </div>
+
+        <div>
+          <div class="kpi-label">Related Entities</div>
+          <div id="sidebar-related" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
+            <!-- Related -->
+          </div>
+        </div>
+
+        <div style="flex: 1;">
+          <div class="kpi-label">Relevant Quotes</div>
+          <div id="sidebar-quotes" style="font-family: 'DM Mono'; font-size: 11px; color: var(--text2); line-height: 1.6; margin-top: 8px; font-style: italic;">
+            Select a node to view extracted intelligence...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SPEAKERS -->
+  <div class="page" id="page-speakers">
+    <div class="flex flex-v mb-32" style="gap: 20px;">
+      <h2 style="font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Neural Network</h2>
+      <div class="flex gap-16">
+        <input type="text" id="new-speaker" class="search-input" placeholder="Identify new entity..." style="padding-left: 16px; flex: 1;">
+        <button class="btn btn-primary" onclick="addSpeaker()" style="min-width: 140px;">Add Entity</button>
+      </div>
+    </div>
+    <div class="speaker-grid-compact" id="speaker-grid">
+      <!-- Dynamic Content -->
+    </div>
+  </div>
+
+  <!-- ADD SOURCE -->
+  <div class="page" id="page-add">
+    <div style="max-width: 700px; margin: 0 auto;">
+      <h2 style="font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; text-align: center; text-transform: uppercase; letter-spacing: 0.05em;" class="mb-32">Ingest New Source</h2>
+      <div class="panel">
+        <div class="panel-body">
+          <div class="flex-v" style="gap: 20px;">
+            <div>
+              <label style="font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; margin-bottom: 8px; display: block; letter-spacing: 0.1em;">Source Type</label>
+              <select id="manual-type" class="search-input" style="padding-left: 12px; appearance: none; background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%233d5a6b%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E'); background-repeat: no-repeat; background-position: right%20.7em%20top%2050%25; background-size: .65em%20auto;" onchange="updateIngestPlaceholders()">
+                <option value="youtube">🎬 YouTube Video</option>
+                <option value="website">🌐 Website</option>
+                <option value="article">📄 Web Article / Blog</option>
+                <option value="rss">🎙️ Podcast Feed (RSS)</option>
+                <option value="pdf">📕 PDF Document (FOIA)</option>
+              </select>
+            </div>
+            <div>
+              <label id="url-label" style="font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; margin-bottom: 8px; display: block; letter-spacing: 0.1em;">Source URL</label>
+              <input type="url" id="manual-url" class="search-input" placeholder="https://www.youtube.com/watch?v=..." style="padding-left: 16px;">
+            </div>
+            <div>
+              <label style="font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; margin-bottom: 8px; display: block; letter-spacing: 0.1em;">Primary Speaker / Entity</label>
+              <input type="text" id="manual-speaker" class="search-input" placeholder="e.g. Robert Edward Grant" style="padding-left: 16px;">
+            </div>
+            <button class="btn btn-primary" style="width: 100%; justify-content: center; padding: 16px;" onclick="addManualSource()">
+              <span>▶ Begin Ingestion Sequence</span>
+            </button>
+            <p id="ingest-help" style="font-size: 11px; color: var(--text3); text-align: center; line-height: 1.6; margin-top: 16px;">
+              The system will automatically process and index the source.<br>
+              Non-video content will bypass transcription and go straight to analysis.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RADAR -->
+  <div class="page" id="page-radar">
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+        <div>
+          <h2 style="margin: 0;">Intelligence Radar</h2>
+          <p style="color: var(--text3); font-size: 13px; margin: 4px 0 0 0;">Cross-referencing claims, tracking verification status, and detecting narrative evolution.</p>
+        </div>
+        <button class="btn btn-primary" onclick="rebuildRadar()" id="rebuild-radar-btn">📡 Scan Network</button>
+      </div>
+
+      <div class="radar-tabs">
+        <div class="radar-tab active" onclick="switchRadarTab('claims')">All Claims</div>
+        <div class="radar-tab" onclick="switchRadarTab('contradictions')">Contradictions</div>
+      </div>
+
+      <div id="radar-claims-view">
+        <div style="margin-bottom: 16px; display: flex; gap: 12px; align-items: center;">
+          <input type="text" id="claims-search" class="search-input" placeholder="Search claims..." style="padding-left: 16px; max-width: 300px;" oninput="filterClaims()">
+          <select id="claims-filter-speaker" onchange="filterClaims()" style="background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 7px 14px; border-radius: 4px; font-family: 'DM Mono'; font-size: 11px;">
+            <option value="">All Speakers</option>
+          </select>
+          <span id="claims-count" style="font-family: 'DM Mono'; font-size: 10px; color: var(--text3); margin-left: auto;"></span>
+        </div>
+        <div id="claims-table-container">
+          <!-- Claims table loads here -->
+        </div>
+      </div>
+
+      <div id="radar-contradictions-view" style="display: none;">
+        <div id="radar-list" class="radar-grid">
+          <!-- Contradictions load here -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TIMELINE -->
+  <div class="page" id="page-timeline">
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+        <div>
+          <h2 style="margin: 0;">Temporal Intelligence Timeline</h2>
+          <p style="color: var(--text3); font-size: 13px; margin: 4px 0 0 0;">Chronological map of events mentioned across the network.</p>
+        </div>
+        <button class="btn btn-primary" onclick="rebuildTimeline()" id="rebuild-timeline-btn">⏳ Rebuild Chronology</button>
+      </div>
+
+      <div class="tl-filters">
+        <select id="tl-filter-category" onchange="filterTimeline()">
+          <option value="">All Categories</option>
+          <option value="uap_sighting">UAP Sighting</option>
+          <option value="government_action">Government Action</option>
+          <option value="disclosure">Disclosure</option>
+          <option value="scientific">Scientific</option>
+          <option value="personal">Personal</option>
+        </select>
+        <select id="tl-filter-significance" onchange="filterTimeline()">
+          <option value="0">Any Significance</option>
+          <option value="7">High (≥7)</option>
+          <option value="9">Critical (≥9)</option>
+        </select>
+        <span id="tl-count" style="font-family: 'DM Mono'; font-size: 10px; color: var(--text3); margin-left: auto;"></span>
+      </div>
+
+      <div class="timeline-container">
+        <div id="timeline-heatmap" class="timeline-heatmap"></div>
+        <div id="timeline-events" class="timeline-vertical">
+          <!-- Events load here -->
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- CONTENT LAB -->
+  <div class="page" id="page-content">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+      <div>
+        <h2 style="font-family: 'Syne', sans-serif; font-size: 24px; font-weight: 800; margin: 0;">Content Lab</h2>
+        <p style="color: var(--text3); font-size: 13px; margin: 4px 0 0 0;">Transform intelligence into viral short-form video content.</p>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button class="btn btn-primary" onclick="extractHooks()" id="extract-hooks-btn">🎯 Extract Hooks</button>
+        <button class="btn btn-primary" onclick="generateTopVideo()" style="background: var(--accent2); color: #000;">🚀 Generate Top Video</button>
+      </div>
+    </div>
+
+    <div class="radar-tabs" id="content-tabs">
+      <div class="radar-tab active" onclick="switchContentTab('hooks')">Hook Browser</div>
+      <div class="radar-tab" onclick="switchContentTab('gallery')">Video Gallery</div>
+    </div>
+
+    <!-- HOOKS VIEW -->
+    <div id="content-hooks-view">
+      <div style="margin-bottom: 16px; display: flex; gap: 12px; align-items: center;">
+        <input type="text" id="hooks-search" class="search-input" placeholder="Search hooks..." style="padding-left: 16px; max-width: 300px;" oninput="filterHooks()">
+        <select id="hooks-filter-type" onchange="filterHooks()" style="background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 7px 14px; border-radius: 4px; font-family: 'DM Mono'; font-size: 11px;">
+          <option value="">All Types</option>
+          <option value="quote">Quotes</option>
+          <option value="claim">Claims</option>
+          <option value="contradiction">Contradictions</option>
+          <option value="idea">Ideas</option>
+        </select>
+        <select id="hooks-filter-speaker" onchange="filterHooks()" style="background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 7px 14px; border-radius: 4px; font-family: 'DM Mono'; font-size: 11px;">
+          <option value="">All Speakers</option>
+        </select>
+        <span id="hooks-count" style="font-family: 'DM Mono'; font-size: 10px; color: var(--text3); margin-left: auto;"></span>
+      </div>
+      <div id="hooks-table-container">
+        <div style="color: var(--text3); padding: 40px; text-align: center;">Click "Extract Hooks" to scan the knowledge base.</div>
+      </div>
+    </div>
+
+    <!-- VIDEO GALLERY -->
+    <div id="content-gallery-view" style="display: none;">
+      <div id="video-gallery" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
+        <div style="color: var(--text3); padding: 40px; text-align: center; grid-column: 1/-1;">No videos rendered yet. Generate one from the Hook Browser.</div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- MODALS & OVERLAYS -->
+<div class="modal-overlay" id="speaker-modal">
+  <div class="modal" style="width: 90%; max-width: 1100px; height: 85vh;">
+    <div class="modal-header">
+      <span class="modal-title">Speaker Intelligence Profile</span>
+      <button class="btn btn-ghost" onclick="closeSpeakerModal()">✕ Close</button>
+    </div>
+    <div class="modal-body" id="speaker-modal-body" style="padding: 32px;">
+      <!-- Profile loads here -->
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="note-modal">
+  <div class="modal" style="width: 90%; max-width: 1000px; height: 85vh;">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-title">Intelligence Artifact</span>
+      <div style="display: flex; gap: 8px;">
+        <button class="btn btn-ghost" style="padding: 4px 10px; font-size: 11px;" onclick="copyNoteToClipboard()">📋 Copy</button>
+        <button class="btn btn-ghost" style="padding: 4px 10px; font-size: 11px;" onclick="toggleNoteView()">⟳ Toggle Raw</button>
+        <button class="btn btn-ghost" style="padding: 4px 10px; font-size: 11px;" onclick="closeModal()">✕ Close</button>
+      </div>
+    </div>
+    <div class="modal-body" style="background: #0a0e12; padding: 0;">
+      <div id="modal-content-rendered" class="note-rendered"></div>
+      <pre id="modal-content" style="padding: 32px; font-family: 'DM Mono', monospace; font-size: 13px; color: var(--accent2); display: none;"></pre>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<script>
+const API = 'http://localhost:5515/api'
+let pollInterval = null
+
+// ── TABS ─────────────────────────────────────────────────────────────────────
+function showTab(name) {
+  console.log('Switching to intelligence module:', name)
+  
+  // Update tab headers based on the onclick attribute
+  document.querySelectorAll('.tab').forEach(t => {
+    const attr = t.getAttribute('onclick')
+    if (attr && attr.includes(name)) {
+      t.classList.add('active')
+    } else {
+      t.classList.remove('active')
+    }
+  })
+  
+  // Update pages
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'))
+  const targetPage = document.getElementById('page-' + name)
+  if (targetPage) {
+    targetPage.classList.add('active')
+  } else {
+    console.error('CRITICAL: Page ID not found: page-' + name)
+  }
+
+  if (name === 'videos') loadVideos()
+  if (name === 'notes') { invalidateNotesCache(); loadNotes() }
+  if (name === 'graph') initGraph()
+  if (name === 'ask') document.getElementById('ask-input').focus()
+  if (name === 'radar') loadRadar()
+  if (name === 'timeline') loadTimeline()
+  if (name === 'speakers') loadSpeakers()
+  if (name === 'content') loadHooks()
+}
+
+let _timelineCache = null
+
+async function loadTimeline() {
+  const track = document.getElementById('timeline-events')
+  const heatmap = document.getElementById('timeline-heatmap')
+  track.innerHTML = '<div class="thinking-pulse"><div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div></div>'
+  
+  if (!_timelineCache) {
+    _timelineCache = await fetch(`${API}/timeline`).then(r => r.json())
+  }
+  
+  renderTimeline(_timelineCache)
+}
+
+function filterTimeline() {
+  if (_timelineCache) renderTimeline(_timelineCache)
+}
+
+function renderTimeline(allEvents) {
+  const track = document.getElementById('timeline-events')
+  const heatmap = document.getElementById('timeline-heatmap')
+  const catFilter = document.getElementById('tl-filter-category').value
+  const sigFilter = parseInt(document.getElementById('tl-filter-significance').value)
+  
+  let events = allEvents
+  if (catFilter) events = events.filter(e => e.category === catFilter)
+  if (sigFilter) events = events.filter(e => (e.significance || 0) >= sigFilter)
+  
+  document.getElementById('tl-count').textContent = `${events.length} / ${allEvents.length} events`
+  
+  if (!events.length) {
+    track.innerHTML = '<div style="text-align:center; padding:40px; color:var(--text3);">No events match the current filters.</div>'
+    heatmap.innerHTML = ''
+    return
+  }
+
+  // Heatmap
+  const earliest = new Date(allEvents[0].date_timestamp).getTime()
+  const latest = new Date(allEvents[allEvents.length - 1].date_timestamp).getTime()
+  const range = latest - earliest || 1
+  
+  heatmap.innerHTML = allEvents.map(e => {
+    const pos = ((new Date(e.date_timestamp).getTime() - earliest) / range) * 100
+    const isActive = events.includes(e)
+    return `<div class="heatmap-dot" style="left: ${pos}%; opacity: ${isActive ? 0.8 : 0.15};"></div>`
+  }).join('')
+
+  // Vertical timeline
+  const catColor = (cat) => {
+    const map = { uap_sighting: '#00c8ff', government_action: '#ff6b35', disclosure: '#00ff9d', scientific: '#ffaa00', personal: '#aaa' }
+    return map[cat] || '#00c8ff'
+  }
+
+  track.innerHTML = events.map((e, i) => {
+    const side = i % 2 === 0 ? 'left' : 'right'
+    const sig = e.significance || 5
+    const sigDots = Array.from({length: 10}, (_, j) => 
+      `<div class="tl-sig-dot ${j < sig ? 'filled' : 'empty'}" style="${j < sig ? 'background:' + catColor(e.category) : ''}"></div>`
+    ).join('')
+    const speakers = JSON.parse(e.speakers || '[]')
+    const sources = JSON.parse(e.source_notes || '[]')
+    
+    return `
+      <div class="tl-event ${side}">
+        <div class="tl-date" style="color: ${catColor(e.category)}">${e.date_str}</div>
+        <div class="tl-desc">${e.description}</div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: center;">
+          <span class="tl-cat tl-cat-${e.category}">${(e.category || '').replace(/_/g, ' ')}</span>
+          ${speakers.map(s => `<span style="font-size: 10px; color: var(--text3);">👤 ${s}</span>`).join('')}
+        </div>
+        <div class="tl-sig">${sigDots}</div>
+        ${sources[0] ? `<div style="margin-top: 8px; font-size: 10px; color: var(--text3); cursor: pointer;" onclick="openNote('${sources[0]}')">↘ Source</div>` : ''}
+      </div>
+    `
+  }).join('')
+}
+
+async function rebuildTimeline() {
+  const btn = document.getElementById('rebuild-timeline-btn')
+  btn.disabled = true
+  btn.textContent = '⏳ Sequencing...'
+  toast('Reconstructing temporal data...')
+  
+  try {
+    const r = await fetch(`${API}/timeline/rebuild`, { method: 'POST' })
+    const data = await r.json()
+    toast(`Chronology rebuilt. Mapped ${data.events_synced} new temporal nodes.`)
+    loadTimeline()
+  } catch (e) {
+    toast('Rebuild failed: ' + e.message)
+  } finally {
+    btn.disabled = false
+    btn.textContent = '⏳ Rebuild Chronology'
+  }
+}
+
+let _claimsCache = null
+
+function switchRadarTab(tab) {
+  document.querySelectorAll('.radar-tab').forEach(t => t.classList.remove('active'))
+  event.target.classList.add('active')
+  document.getElementById('radar-claims-view').style.display = tab === 'claims' ? 'block' : 'none'
+  document.getElementById('radar-contradictions-view').style.display = tab === 'contradictions' ? 'block' : 'none'
+  if (tab === 'contradictions') loadContradictions()
+}
+
+async function loadRadar() {
+  // Load claims table by default
+  await loadClaims()
+}
+
+async function loadClaims() {
+  const container = document.getElementById('claims-table-container')
+  container.innerHTML = '<div class="thinking-pulse"><div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div></div>'
+  
+  try {
+    const claims = await fetch(`${API}/claims`).then(r => r.json())
+    _claimsCache = claims
+    
+    // Populate speaker filter
+    const speakerFilter = document.getElementById('claims-filter-speaker')
+    const speakers = [...new Set(claims.map(c => c.speaker))].sort()
+    speakerFilter.innerHTML = '<option value="">All Speakers</option>' + speakers.map(s => `<option value="${s}">${s}</option>`).join('')
+    
+    renderClaims(claims)
+  } catch (e) {
+    container.innerHTML = '<div style="color: var(--text3); padding: 20px;">Failed to load claims.</div>'
+  }
+}
+
+function filterClaims() {
+  if (!_claimsCache) return
+  const search = document.getElementById('claims-search').value.toLowerCase()
+  const speaker = document.getElementById('claims-filter-speaker').value
+  
+  let filtered = _claimsCache
+  if (search) filtered = filtered.filter(c => c.claim_text.toLowerCase().includes(search) || c.topic.toLowerCase().includes(search))
+  if (speaker) filtered = filtered.filter(c => c.speaker === speaker)
+  
+  renderClaims(filtered)
+}
+
+function renderClaims(claims) {
+  const container = document.getElementById('claims-table-container')
+  document.getElementById('claims-count').textContent = `${claims.length} claims`
+  
+  if (!claims.length) {
+    container.innerHTML = '<div style="color: var(--text3); padding: 20px; text-align: center;">No claims match filters.</div>'
+    return
+  }
+  
+  const statusBadge = (s) => {
+    if (s === 'verified') return '<span style="color:#00ff9d;font-size:10px;">✓ VERIFIED</span>'
+    if (s === 'debunked') return '<span style="color:#ff4d4d;font-size:10px;">✕ DEBUNKED</span>'
+    return '<span style="color:#888;font-size:10px;">? UNVERIFIED</span>'
+  }
+  
+  container.innerHTML = `
+    <table class="claims-table">
+      <thead>
+        <tr>
+          <th>Speaker</th>
+          <th>Topic</th>
+          <th>Claim</th>
+          <th>Confidence</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${claims.map(c => `
+          <tr>
+            <td style="color: var(--accent); white-space: nowrap;">${c.speaker}</td>
+            <td style="color: var(--text2); white-space: nowrap;">${c.topic}</td>
+            <td style="max-width: 400px;">${c.claim_text}</td>
+            <td>
+              <span style="font-size: 11px; color: var(--text3);">${Math.round((c.confidence || 0) * 100)}%</span>
+              <div class="conf-bar"><div class="conf-fill" style="width: ${(c.confidence || 0) * 100}%"></div></div>
+            </td>
+            <td>${statusBadge(c.status)}</td>
+            <td>
+              <div class="claim-actions">
+                <button class="verify-btn" onclick="quickVerify('${c.id}', 'verified')">✓</button>
+                <button class="debunk-btn" onclick="quickVerify('${c.id}', 'debunked')">✕</button>
+              </div>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `
+}
+
+async function quickVerify(id, status) {
+  await fetch(`${API}/claims/${id}/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, verification_source: '' })
+  })
+  toast(`Claim ${status}`)
+  _claimsCache = null
+  loadClaims()
+}
+
+async function loadContradictions() {
+  const list = document.getElementById('radar-list')
+  list.innerHTML = '<div class="thinking-pulse"><div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div></div>'
+  
+  const contradictions = await fetch(`${API}/radar`).then(r => r.json())
+  
+  if (!contradictions.length) {
+    list.innerHTML = '<div style="color: var(--text3); padding: 20px; text-align: center;">No contradictions detected in the current network.</div>'
+    return
+  }
+
+  list.innerHTML = contradictions.map(c => `
+    <div class="radar-card ${c.severity > 7 ? 'severity-high' : c.severity > 4 ? 'severity-medium' : ''}">
+      <div class="radar-topic">${c.type} | severity: ${c.severity}/10</div>
+      <div class="radar-comparison">
+        <div class="radar-claim">
+          <div class="radar-speaker">${c.speaker_a}</div>
+          ${c.claim_a_text}
+        </div>
+        <div class="radar-claim">
+          <div class="radar-speaker">${c.speaker_b}</div>
+          ${c.claim_b_text}
+        </div>
+      </div>
+      <div class="radar-summary">
+        <strong>Radar Analysis:</strong> ${c.summary}
+      </div>
+      <div class="radar-meta">
+        <div class="badge badge-queued">Severity: ${c.severity}/10</div>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-ghost btn-sm" onclick="updateRadarStatus('${c.id}', 'resolved', this)">✓ Resolve</button>
+          <button class="btn btn-ghost btn-sm" onclick="updateRadarStatus('${c.id}', 'noteworthy', this)">★ Flag</button>
+        </div>
+      </div>
+    </div>
+  `).join('')
+}
+
+async function rebuildRadar() {
+  const btn = document.getElementById('rebuild-radar-btn')
+  btn.disabled = true
+  btn.textContent = '📡 Scanning Network...'
+  toast('Initiating cross-reference protocol...')
+  
+  try {
+    const r = await fetch(`${API}/radar/rebuild`, { method: 'POST' })
+    const data = await r.json()
+    toast(`Scan complete. Found ${data.contradictions_found} new conflicts.`)
+    _claimsCache = null
+    loadRadar()
+  } catch (e) {
+    toast('Scan failed: ' + e.message)
+  } finally {
+    btn.disabled = false
+    btn.textContent = '📡 Scan Network'
+  }
+}
+
+async function updateRadarStatus(id, status, btn) {
+  await fetch(`${API}/radar/${id}/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status })
+  })
+  toast(`Contradiction marked as ${status}`)
+  loadContradictions()
+}
+
+// ── PIPELINE ─────────────────────────────────────────────────────────────────
+async function runPipeline() {
+  try {
+    const r = await fetch(`${API}/pipeline/run`, { method: 'POST' })
+    const data = await r.json()
+    if (!data.ok) {
+      toast('Pipeline error: ' + (data.error || 'Unknown initiation failure'))
+      return
+    }
+    document.getElementById('run-btn').style.display = 'none'
+    document.getElementById('stop-btn').style.display = 'inline-flex'
+    startPolling()
+    toast('Neural pipeline sequence initiated.')
+  } catch (e) {
+    console.error(e)
+    toast('Connection failed: ' + e.message)
+  }
+}
+
+async function stopPipeline() {
+  await fetch(`${API}/pipeline/stop`, { method: 'POST' })
+  toast('Stopping pipeline...')
+}
+
+function startPolling() {
+  if (pollInterval) clearInterval(pollInterval)
+  pollInterval = setInterval(pollStatus, 2000)
+}
+
+async function pollStatus() {
+  try {
+    const r = await fetch(`${API}/status`)
+    const data = await r.json()
+
+    const pill = document.getElementById('status-pill')
+    const statusText = document.getElementById('status-text')
+
+    if (data.running) {
+      pill.className = 'status-pill running'
+      statusText.textContent = 'Running'
+    } else {
+      pill.className = 'status-pill idle'
+      statusText.textContent = 'Idle'
+      document.getElementById('run-btn').style.display = 'inline-flex'
+      document.getElementById('stop-btn').style.display = 'none'
+    }
+
+    // Update log
+    const logArea = document.getElementById('log-area')
+    if (data.log && data.log.length > 0) {
+      logArea.innerHTML = data.log.map(line => {
+        let cls = 'log-line'
+        if (line.includes('✅') || line.includes('Done')) cls += ' success'
+        else if (line.includes('❌') || line.includes('⚠️')) cls += ' error'
+        else if (line.includes('🌍') || line.includes('🎬') || line.includes('🎙️')) cls += ' info'
+        return `<div class="${cls}">${line}</div>`
+      }).join('')
+      logArea.scrollTop = logArea.scrollHeight
+    }
+
+    // Update KPIs
+    loadKPIs()
+    
+    // Update video list if on that tab to show progress
+    if (document.getElementById('page-videos').classList.contains('active')) {
+      loadVideos()
+    }
+  } catch(e) {}
+}
+
+function clearLog() {
+  document.getElementById('log-area').innerHTML = '<div class="log-line" style="color:var(--text3)">Log cleared.</div>'
+}
+
+// ── KPIs ─────────────────────────────────────────────────────────────────────
+async function loadKPIs() {
+  try {
+    const stats = await fetch(`${API}/stats`).then(r=>r.json())
+    document.getElementById('kpi-speakers').textContent = stats.speakers
+    document.getElementById('kpi-videos').textContent = stats.sources
+    document.getElementById('kpi-pending').textContent = stats.pending
+    document.getElementById('kpi-notes').textContent = stats.notes
+    
+    // Radar alerts count
+    try {
+      const contradictions = await fetch(`${API}/radar`).then(r=>r.json())
+      const radarEl = document.getElementById('kpi-radar')
+      if (radarEl) radarEl.textContent = contradictions.length
+    } catch(e) {}
+    
+    // Overview activity feed
+    try {
+      const notes = await fetch(`${API}/notes`).then(r=>r.json())
+      const activityEl = document.getElementById('overview-activity')
+      if (activityEl && notes.length) {
+        activityEl.innerHTML = notes.slice(0, 8).map(n => `
+          <div class="activity-item" style="cursor: pointer;" onclick="openNote('${n.filename}')">
+            <div class="activity-dot" style="background: var(--accent2);"></div>
+            <div class="activity-text"><span style="color: var(--accent);">${n.speaker || '—'}</span> — ${n.title || n.filename}</div>
+            <div class="activity-date">${(n.created || '').slice(0, 10)}</div>
+          </div>
+        `).join('')
+      }
+    } catch(e) {}
+    
+    // Overview top speakers
+    try {
+      const speakers = await fetch(`${API}/speakers`).then(r=>r.json())
+      const topEl = document.getElementById('overview-speakers')
+      if (topEl && speakers.length) {
+        const sorted = speakers.sort((a, b) => b.processed_sources - a.processed_sources).slice(0, 8)
+        topEl.innerHTML = sorted.map(s => `
+          <div class="activity-item">
+            <div class="activity-dot" style="background: ${s.active ? 'var(--accent)' : 'var(--border)'};"></div>
+            <div class="activity-text">${s.name}</div>
+            <div class="activity-date">${s.processed_sources} / ${s.total_sources} done</div>
+          </div>
+        `).join('')
+      }
+    } catch(e) {}
+  } catch (e) { console.error(e) }
+}
+
+async function transcribeAllFindings() {
+  const btn = document.getElementById('transcribe-all-btn')
+  btn.disabled = true
+  btn.textContent = '🎙️ Queueing...'
+  
+  try {
+    const r = await fetch(`${API}/sources/bulk_process`, { method: 'POST' })
+    const data = await r.json()
+    toast(`Added ${data.count} sources to intelligence queue.`)
+    loadVideos()
+  } catch (e) {
+    toast('Bulk queue failed: ' + e.message)
+  } finally {
+    btn.disabled = false
+    btn.textContent = '🎙️ Transcribe All Findings'
+  }
+}
+
+async function loadVideos() {
+  const filterSelect = document.getElementById('filter-status')
+  const filter = filterSelect?.value || ''
+  const transcribeAllBtn = document.getElementById('transcribe-all-btn')
+  
+  if (transcribeAllBtn) {
+    transcribeAllBtn.style.display = (filter === 'active') ? 'inline-flex' : 'none'
+  }
+  const analyzeAllBtn = document.getElementById('analyze-all-btn')
+  if (analyzeAllBtn) {
+    analyzeAllBtn.style.display = (filter === 'pending_analysis') ? 'inline-flex' : 'none'
+  }
+
+  const url = filter ? `${API}/sources?status=${filter}` : `${API}/sources`
+  const sources = await fetch(url).then(r => r.json())
+  const list = document.getElementById('video-list')
+
+  if (!sources.length) {
+    list.innerHTML = '<div class="empty">No intelligence sources found in this sector.</div>'
+    return
+  }
+
+  list.innerHTML = sources.map(v => {
+    let thumbUrl = `https://img.youtube.com/vi/${v.id}/mqdefault.jpg`
+    if (v.source_type === 'article') thumbUrl = 'https://images.unsplash.com/photo-1512314889357-e157c22f938d?auto=format&fit=crop&q=80&w=400'
+    if (v.source_type === 'website') thumbUrl = 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80&w=400'
+    if (v.source_type === 'rss') thumbUrl = 'https://images.unsplash.com/photo-1478737270239-2f02b77fc618?auto=format&fit=crop&q=80&w=400'
+    if (v.source_type === 'pdf') thumbUrl = 'https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&q=80&w=400'
+
+    let displayStatus = (v.status || '').replace(/_/g,' ')
+    if (v.status === 'pending') displayStatus = 'Finding'
+    if (v.status === 'pending_analysis') displayStatus = 'Ready to analyze'
+    if (v.status === 'transcribing') displayStatus = 'In Process'
+    
+    const typeIcon = v.source_type === 'youtube' ? '🎬' : v.source_type === 'website' ? '🌐' : v.source_type === 'article' ? '📄' : v.source_type === 'rss' ? '🎙️' : '📕'
+
+    return `
+    <div class="video-card ${v.status === 'transcribing' ? 'processing-pulse' : ''}">
+      <div class="video-thumb">
+        <img src="${thumbUrl}" alt="" onerror="this.src='https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=400&q=80'">
+        <div style="position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); padding: 4px 8px; border-radius: 4px; font-size: 10px; font-family: 'DM Mono'; color: #fff;">
+          ${typeIcon} ${v.source_type}
+        </div>
+        <div style="position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.8); padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: 'DM Mono'; color: #fff;">
+          ${v.duration || '--:--'}
+        </div>
+      </div>
+      <div class="video-content">
+        <div class="video-title">${v.title || 'Untitled Source'}</div>
+        <div class="video-meta mb16">
+          <span class="badge badge-${v.status}">${displayStatus}</span>
+          <span style="font-size: 11px; color: var(--text3);">👤 ${v.speaker}</span>
+        </div>
+        
+        ${(v.status === 'transcribing' || v.status === 'downloading') ? `
+          <div class="progress-wrapper" style="max-width: 100%; margin-bottom: 12px;">
+            <div class="progress-fill" style="width: ${v.progress || 0}%"></div>
+            <div class="progress-text">${v.progress || 0}%</div>
+          </div>
+        ` : ''}
+
+        <div style="display: flex; gap: 8px; margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px;">
+          ${(v.status === 'pending' || v.status === 'error' || v.status === 'pending_analysis' || v.status === 'skipped') ? `
+            <button class="btn btn-primary btn-sm" onclick="processSource('${v.id}', this)" style="flex: 1; justify-content: center;">
+              ⚡ ${v.status === 'pending' ? (v.source_type === 'youtube' ? 'Transcribe' : 'Extract') : 'Re-process'}
+            </button>
+          ` : ''}
+          ${v.status === 'pending_analysis' ? `
+            <button class="btn btn-primary btn-sm" onclick="analyzeSource('${v.id}', this)" style="flex: 1; justify-content: center; background: var(--accent2); color: #000;">
+              🧠 Analyze
+            </button>
+          ` : ''}
+          <a href="${v.url}" target="_blank" class="btn btn-ghost btn-sm" title="View Source">↗</a>
+          ${v.status === 'pending' ? `
+            <button class="btn btn-ghost btn-sm" onclick="skipSource('${v.id}', this)" title="Skip Source">✕</button>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+  `}).join('')
+}
+async function processSource(sourceId, btn) {
+  btn.disabled = true
+  btn.textContent = '⏳ Initializing...'
+  const r = await fetch(`${API}/sources/${sourceId}/process`, { method: 'POST' })
+  const data = await r.json()
+  if (data.ok) {
+    toast('Source ingestion protocol initiated.')
+    startPolling()
+    setTimeout(loadVideos, 1000)
+  } else {
+    toast('Error: ' + (data.error || 'Unknown'))
+    btn.disabled = false
+    btn.textContent = '⚡ Process'
+  }
+}
+
+async function skipSource(sourceId, btn) {
+  btn.disabled = true
+  await fetch(`${API}/sources/${sourceId}/skip`, { method: 'POST' })
+  toast('Intelligence source de-prioritized.')
+  setTimeout(loadVideos, 500)
+}
+
+async function analyzeSource(sourceId, btn) {
+  btn.disabled = true
+  btn.textContent = '...'
+  const r = await fetch(`${API}/sources/${sourceId}/analyze`, { method: 'POST' })
+  const data = await r.json()
+  if (data.ok) {
+    toast('Analysis protocol opened.')
+    btn.textContent = '✓ Active'
+  } else {
+    toast('Error: ' + data.error)
+    btn.disabled = false
+    btn.textContent = '🧠 Analyze'
+  }
+}
+
+async function analyzeAllPending() {
+  const btn = document.getElementById('analyze-all-btn')
+  btn.disabled = true
+  btn.textContent = '🧠 Analyzing...'
+  
+  try {
+    const r = await fetch(`${API}/sources/analyze_all`, { method: 'POST' })
+    const data = await r.json()
+    if (data.ok) {
+        toast(`Initiated batch intelligence extraction for ${data.count} sources. Check logs in Content Lab.`)
+        loadVideos()
+    } else {
+        toast(data.error || 'Batch analysis failed', 'error')
+    }
+  } catch (e) {
+    toast('Batch analysis failed: ' + e.message, 'error')
+  } finally {
+    btn.disabled = false
+    btn.textContent = '🧠 Analyze All Pending'
+  }
+}
+
+async function addManualSource() {
+  const type = document.getElementById('manual-type').value
+  const urlInput = document.getElementById('manual-url')
+  const speakerInput = document.getElementById('manual-speaker')
+  const url = urlInput.value.trim()
+  const speaker = speakerInput.value.trim()
+  
+  if (!url) { toast('Please enter a valid URL'); return }
+
+  const r = await fetch(`${API}/sources/add`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, speaker, type })
+  })
+  const data = await r.json()
+  if (data.ok) {
+    toast('Source registered. Starting ingestion.')
+    showTab('videos')
+    urlInput.value = ''
+    speakerInput.value = ''
+  } else {
+    toast(data.error || 'Ingestion failed', 'error')
+  }
+}
+
+function updateIngestPlaceholders() {
+  const type = document.getElementById('manual-type').value
+  const urlLabel = document.getElementById('url-label')
+  const urlInput = document.getElementById('manual-url')
+  const helpText = document.getElementById('ingest-help')
+
+  if (type === 'youtube') {
+    urlLabel.textContent = 'YouTube URL'
+    urlInput.placeholder = 'https://www.youtube.com/watch?v=...'
+    helpText.innerHTML = 'System will download, transcribe, and index the video.'
+  } else if (type === 'website') {
+    urlLabel.textContent = 'Website URL'
+    urlInput.placeholder = 'https://example.com/page-to-analyze'
+    helpText.innerHTML = 'System will crawl the page, extract all text content, and index it for analysis.'
+  } else if (type === 'article') {
+    urlLabel.textContent = 'Article / Blog URL'
+    urlInput.placeholder = 'https://substack.com/...'
+    helpText.innerHTML = 'System will extract article text and go directly to analysis.'
+  } else if (type === 'rss') {
+    urlLabel.textContent = 'RSS Feed URL'
+    urlInput.placeholder = 'https://lexfridman.com/feed/podcast/'
+    helpText.innerHTML = 'System will monitor for new episodes and ingest audio.'
+  } else if (type === 'pdf') {
+    urlLabel.textContent = 'PDF Path / URL'
+    urlInput.placeholder = '/path/to/foia_doc.pdf'
+    helpText.innerHTML = 'System will extract text from PDF and index.'
+  }
+}
+let _notesCache = null
+let _filtersPopulated = false
+
+async function loadNotes() {
+  // Fetch notes (cache to avoid re-fetching on filter change)
+  if (!_notesCache) {
+    _notesCache = await fetch(`${API}/notes`).then(r => r.json())
+    _filtersPopulated = false
+  }
+  const notes = _notesCache
+  const list = document.getElementById('note-list')
+  const speakerFilter = document.getElementById('filter-note-speaker')
+  const tagFilter = document.getElementById('filter-note-tag')
+  const selectedSpeaker = speakerFilter ? speakerFilter.value : ""
+  const selectedTag = tagFilter ? tagFilter.value : ""
+
+  if (!notes.length) {
+    list.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--text3); font-size: 12px;">Knowledge vault is currently empty.</div>'
+    return
+  }
+
+  // Populate dropdowns on first load
+  if (!_filtersPopulated) {
+    const speakers = new Set()
+    const tags = new Set()
+    notes.forEach(n => {
+      if (n.speaker) speakers.add(n.speaker)
+      if (n.tags) n.tags.forEach(t => tags.add(t))
+    })
+
+    // Speakers dropdown
+    if (speakerFilter) {
+      speakerFilter.innerHTML = '<option value="">▾ All Entities</option>'
+      Array.from(speakers).sort().forEach(s => {
+        speakerFilter.innerHTML += `<option value="${s}">${s}</option>`
+      })
+    }
+
+    // Tags/concepts dropdown
+    if (tagFilter) {
+      tagFilter.innerHTML = '<option value="">▾ All Concepts</option>'
+      Array.from(tags).sort().forEach(t => {
+        const label = t.replace(/-/g, ' ')
+        tagFilter.innerHTML += `<option value="${t}">${label}</option>`
+      })
+    }
+    _filtersPopulated = true
+  }
+
+  // Apply filters
+  let filtered = notes
+  if (selectedSpeaker) {
+    filtered = filtered.filter(n => n.speaker === selectedSpeaker)
+  }
+  if (selectedTag) {
+    filtered = filtered.filter(n => n.tags && n.tags.includes(selectedTag))
+  }
+
+  // Update count
+  document.getElementById('vault-count').textContent = `${filtered.length} / ${notes.length} artifacts`
+
+  // Render rows
+  if (!filtered.length) {
+    list.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--text3); font-size: 12px;">No artifacts match the selected filters.</div>'
+    return
+  }
+
+  list.innerHTML = filtered.map(n => {
+    const date = n.created ? n.created.slice(0, 10) : '—'
+    const speaker = n.speaker || '—'
+    const title = n.title || n.filename
+    const tagCount = (n.tags || []).length
+
+    return `
+      <div onclick="openNote('${n.filename}')" style="
+        display: flex; align-items: center; padding: 10px 16px;
+        background: var(--bg2); border: 1px solid var(--border); border-radius: 2px;
+        cursor: pointer; transition: all 0.15s;
+      " onmouseenter="this.style.borderColor='var(--accent2)'; this.style.background='rgba(0,255,157,0.03)'"
+         onmouseleave="this.style.borderColor='var(--border)'; this.style.background='var(--bg2)'">
+        <span style="flex: 0 0 90px; font-family: 'DM Mono'; font-size: 11px; color: var(--text3);">${date}</span>
+        <span style="flex: 0 0 160px; font-size: 12px; color: var(--accent); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${speaker}</span>
+        <span style="flex: 1; font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${title}</span>
+        <span style="flex: 0 0 80px; font-family: 'DM Mono'; font-size: 10px; color: var(--text3); text-align: right;">${tagCount > 0 ? tagCount + ' tags' : ''}</span>
+      </div>
+    `
+  }).join('')
+}
+
+// Force re-fetch when switching to notes tab
+function invalidateNotesCache() { _notesCache = null; _filtersPopulated = false; }
+
+let _currentNoteContent = ''
+
+async function openNote(filename) {
+  const data = await fetch(`${API}/notes/${filename}`).then(r => r.json())
+  _currentNoteContent = data.content
+  document.getElementById('modal-title').textContent = filename
+  
+  // Render markdown
+  const rendered = document.getElementById('modal-content-rendered')
+  const raw = document.getElementById('modal-content')
+  
+  // Strip YAML frontmatter for rendering
+  let displayContent = data.content
+  if (displayContent.startsWith('---')) {
+    const end = displayContent.indexOf('---', 3)
+    if (end !== -1) displayContent = displayContent.substring(end + 3).trim()
+  }
+  
+  rendered.innerHTML = marked.parse(displayContent)
+  raw.textContent = data.content
+  
+  // Show rendered by default
+  rendered.style.display = 'block'
+  raw.style.display = 'none'
+  
+  document.getElementById('note-modal').classList.add('open')
+}
+
+function toggleNoteView() {
+  const rendered = document.getElementById('modal-content-rendered')
+  const raw = document.getElementById('modal-content')
+  if (rendered.style.display === 'none') {
+    rendered.style.display = 'block'
+    raw.style.display = 'none'
+  } else {
+    rendered.style.display = 'none'
+    raw.style.display = 'block'
+  }
+}
+
+function copyNoteToClipboard() {
+  navigator.clipboard.writeText(_currentNoteContent)
+  toast('Note copied to clipboard')
+}
+
+function closeModal() {
+  document.getElementById('note-modal').classList.remove('open')
+}
+
+// ── SPEAKERS ──────────────────────────────────────────────────────────────────
+async function loadSpeakers() {
+  const speakers = await fetch(`${API}/speakers`).then(r => r.json())
+  const grid = document.getElementById('speaker-grid')
+
+  grid.innerHTML = speakers.sort((a, b) => a.name.localeCompare(b.name)).map(s => {
+    const total = (s.verified_claims || 0) + (s.debunked_claims || 0) + (s.unverified_claims || 0)
+    const vP = total ? ((s.verified_claims || 0) / total) * 100 : 0
+    const dP = total ? ((s.debunked_claims || 0) / total) * 100 : 0
+    const uP = total ? ((s.unverified_claims || 0) / total) * 100 : 100
+    
+    return `
+      <div class="speaker-node ${s.active ? 'active' : ''}" onclick="console.log('Clicking speaker:', '${s.name}'); openSpeakerProfile('${s.name}')" style="cursor: pointer;">
+        <div class="node-header">
+          <div class="node-icon">👤</div>
+          <div class="node-body">
+            <div class="node-name" style="display: flex; justify-content: space-between; align-items: center;">
+              ${s.name}
+              <span style="font-size: 10px; color: var(--accent);">${Math.round(s.credibility_score || 0)}%</span>
+            </div>
+            <div class="cred-bar" style="margin-top: 4px;">
+              <div class="cred-segment cred-v" style="width: ${vP}%"></div>
+              <div class="cred-segment cred-d" style="width: ${dP}%"></div>
+              <div class="cred-segment cred-u" style="width: ${uP}%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="node-controls" onclick="event.stopPropagation()">
+          <span class="node-status-label">${s.active ? 'ACTIVE NODE' : 'INACTIVE'}</span>
+          <div class="node-toggle ${s.active ? 'on' : 'off'}" onclick="toggleSpeaker('${s.name}', this)"></div>
+        </div>
+      </div>
+    `
+  }).join('')
+}
+
+async function toggleSpeaker(name, toggleBtn) {
+  await fetch(`${API}/speakers/${encodeURIComponent(name)}/toggle`, { method: 'POST' })
+  const node = toggleBtn.closest('.speaker-node')
+  const isActive = node.classList.toggle('active')
+  toggleBtn.classList.toggle('on', isActive)
+  toggleBtn.classList.toggle('off', !isActive)
+  node.querySelector('.node-status-label').textContent = isActive ? 'ACTIVE NODE' : 'INACTIVE'
+}
+
+async function addSpeaker() {
+  const input = document.getElementById('new-speaker')
+  const name = input.value.trim()
+  if (!name) return
+  await fetch(`${API}/speakers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name })
+  })
+  input.value = ''
+  loadSpeakers()
+  toast(`Added: ${name}`)
+}
+
+// ── ADD URL ───────────────────────────────────────────────────────────────────
+async function addManualURL() {
+  const url = document.getElementById('manual-url').value.trim()
+  const speaker = document.getElementById('manual-speaker').value.trim() || 'Manual'
+  if (!url) { toast('Please enter a YouTube URL'); return }
+
+  const r = await fetch(`${API}/videos/add`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, speaker })
+  })
+  const data = await r.json()
+
+  if (data.ok) {
+    document.getElementById('manual-url').value = ''
+    document.getElementById('manual-speaker').value = ''
+    toast('Video added — downloading and transcribing in background')
+    showTab('videos')
+    startPolling()
+  } else {
+    toast('Error: ' + data.error)
+  }
+}
+
+// ── SEARCH & FILTER ──────────────────────────────────────────────────────────
+const searchInput = document.getElementById('global-search')
+searchInput.addEventListener('input', () => {
+  const query = searchInput.value.toLowerCase()
+  filterContent(query)
+})
+
+function filterContent(query) {
+  // Filter video cards
+  document.querySelectorAll('#video-list .video-card').forEach(card => {
+    const text = card.textContent.toLowerCase()
+    card.style.display = text.includes(query) ? 'block' : 'none'
+  })
+  // Filter note cards
+  document.querySelectorAll('#note-list .video-card').forEach(card => {
+    const text = card.textContent.toLowerCase()
+    card.style.display = text.includes(query) ? 'block' : 'none'
+  })
+}
+
+// ── GRAPH ────────────────────────────────────────────────────────────────────
+let graphData = null
+let simulation = null
+let svg, g, link, node
+
+function initGraph() {
+  if (!graphData) loadGraphData()
+}
+
+async function loadGraphData() {
+  const data = await fetch(`${API}/graph`).then(r => r.json())
+  graphData = data
+  renderGraph(data)
+}
+
+function renderGraph(data) {
+  const container = document.getElementById('graph-container')
+  const width = container.clientWidth
+  const height = container.clientHeight
+  
+  d3.select("#graph-svg").selectAll("*").remove()
+  
+  svg = d3.select("#graph-svg")
+    .attr("viewBox", [0, 0, width, height])
+    .call(d3.zoom().on("zoom", (event) => {
+      g.attr("transform", event.transform)
+    }))
+
+  g = svg.append("g")
+
+  const nodes = data.nodes.map(d => ({...d}))
+  const links = data.links.map(d => ({
+    source: d.entity_a,
+    target: d.entity_b,
+    value: d.weight
+  }))
+
+  simulation = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id(d => d.name).distance(100))
+    .force("charge", d3.forceManyBody().strength(-300))
+    .force("center", d3.forceCenter(width / 2, height / 2))
+    .force("x", d3.forceX(width / 2).strength(0.1))
+    .force("y", d3.forceY(height / 2).strength(0.1))
+
+  link = g.append("g")
+    .attr("class", "links")
+    .selectAll("line")
+    .data(links)
+    .join("line")
+    .attr("class", "graph-link")
+    .attr("stroke-width", d => Math.sqrt(d.value) * 1.5)
+
+  node = g.append("g")
+    .attr("class", "nodes")
+    .selectAll("circle")
+    .data(nodes)
+    .join("circle")
+    .attr("class", "graph-node")
+    .attr("r", d => 5 + Math.sqrt(d.note_count) * 3)
+    .attr("fill", d => getNodeColor(d.type))
+    .call(drag(simulation))
+    .on("click", (event, d) => openGraphSidebar(d))
+
+  node.append("title").text(d => d.name)
+
+  const labels = g.append("g")
+    .selectAll("text")
+    .data(nodes)
+    .join("text")
+    .text(d => d.name)
+    .attr("font-size", "10px")
+    .attr("fill", "var(--text2)")
+    .attr("dx", 12)
+    .attr("dy", 4)
+    .attr("pointer-events", "none")
+
+  simulation.on("tick", () => {
+    link
+      .attr("x1", d => d.source.x)
+      .attr("y1", d => d.source.y)
+      .attr("x2", d => d.target.x)
+      .attr("y2", d => d.target.y)
+
+    node
+      .attr("cx", d => d.x)
+      .attr("cy", d => d.y)
+
+    labels
+      .attr("x", d => d.x)
+      .attr("y", d => d.y)
+  })
+}
+
+function getNodeColor(type) {
+  switch(type) {
+    case 'person': return '#00c8ff'
+    case 'program': return '#00ff9d'
+    case 'organization': return '#ff6b35'
+    case 'location': return '#ffaa00'
+    default: return '#ffffff'
+  }
+}
+
+function drag(simulation) {
+  function dragstarted(event) {
+    if (!event.active) simulation.alphaTarget(0.3).restart()
+    event.subject.fx = event.subject.x
+    event.subject.fy = event.subject.y
+  }
+  function dragged(event) {
+    event.subject.fx = event.x
+    event.subject.fy = event.y
+  }
+  function dragended(event) {
+    if (!event.active) simulation.alphaTarget(0)
+    event.subject.fx = null
+    event.subject.fy = null
+  }
+  return d3.drag()
+    .on("start", dragstarted)
+    .on("drag", dragged)
+    .on("end", dragended)
+}
+
+async function rebuildGraph() {
+  if (!confirm("Re-parse all intelligence artifacts? This may take a few moments.")) return
+  toast("🕸️ Rebuilding knowledge graph...")
+  await fetch(`${API}/graph/rebuild`, { method: 'POST' })
+  setTimeout(loadGraphData, 3000) // Wait for background process
+}
+
+function updateGraphFilter() {
+  const type = document.getElementById('graph-filter-type').value
+  if (type === 'all') {
+    node.style("opacity", 1)
+    link.style("opacity", 0.6)
+  } else {
+    node.style("opacity", d => d.type === type ? 1 : 0.1)
+    link.style("opacity", 0.05)
+  }
+}
+
+async function openGraphSidebar(entity) {
+  const sidebar = document.getElementById('graph-sidebar')
+  sidebar.classList.add('open')
+  
+  document.getElementById('sidebar-name').textContent = entity.name
+  const typeBadge = document.getElementById('sidebar-type')
+  typeBadge.textContent = entity.type
+  typeBadge.className = `entity-type-badge type-${entity.type}`
+  
+  // Fetch full details
+  const data = await fetch(`${API}/entities/${encodeURIComponent(entity.name)}`).then(r => r.json())
+  
+  // Render notes
+  const notesContainer = document.getElementById('sidebar-notes')
+  notesContainer.innerHTML = data.notes.map(n => `
+    <div class="note-list-item" onclick="openNote('${n}')" style="padding: 6px 12px; font-size: 11px;">
+      <span class="note-list-filename">${n}</span>
+    </div>
+  `).join('')
+  
+  // Render related
+  const relatedContainer = document.getElementById('sidebar-related')
+  relatedContainer.innerHTML = data.related.map(r => `
+    <div class="badge badge-queued" style="cursor: pointer;" onclick="focusNode('${r.related_entity}')">${r.related_entity}</div>
+  `).join('')
+
+  // "Quotes" - we'll just show some text for now as extraction is complex
+  document.getElementById('sidebar-quotes').textContent = "Contextual intelligence extraction active. Mentioned alongside " + data.related.length + " other entities in this sector."
+}
+
+function closeGraphSidebar() {
+  document.getElementById('graph-sidebar').classList.remove('open')
+}
+
+function focusNode(name) {
+  const d = graphData.nodes.find(n => n.name === name)
+  if (d) openGraphSidebar(d)
+}
+
+window.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+    e.preventDefault()
+    searchInput.focus()
+  }
+})
+
+// ── ASK ──────────────────────────────────────────────────────────────────────
+async function askQuestion() {
+  const input = document.getElementById('ask-input')
+  const question = input.value.trim()
+  if (!question) return
+  
+  input.value = ''
+  appendMessage('user', question)
+  
+  const thinkingId = appendThinking()
+  
+  try {
+    const r = await fetch(`${API}/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    })
+    const data = await r.json()
+    
+    removeElement(thinkingId)
+    
+    if (data.error) {
+      appendMessage('system', '⚠️ Error: ' + data.error)
+    } else {
+      appendMessage('system', data.answer, data.sources)
+    }
+  } catch (e) {
+    removeElement(thinkingId)
+    appendMessage('system', '⚠️ Connection failed: ' + e.message)
+  }
+}
+
+function appendMessage(role, text, sources = []) {
+  const container = document.getElementById('chat-messages')
+  const msgDiv = document.createElement('div')
+  msgDiv.className = `message ${role}`
+  
+  let sourcesHtml = ''
+  if (sources.length > 0) {
+    const uniqueSources = Array.from(new Set(sources.map(s => s.filename))).map(filename => {
+      return sources.find(s => s.filename === filename)
+    })
+    
+    sourcesHtml = `
+      <div class="citation-list">
+        <div class="kpi-label">Intel Sources</div>
+        ${uniqueSources.map(s => `
+          <div class="citation-item" onclick="openNote('${s.filename}')">↘ ${s.title}</div>
+        `).join('')}
+      </div>
+    `
+  }
+  
+  msgDiv.innerHTML = `
+    <div class="message-meta">${role === 'user' ? 'OPERATOR' : 'PROJECT EARTH AI'}</div>
+    <div class="message-bubble">
+      ${text.replace(/\n/g, '<br>')}
+      ${sourcesHtml}
+    </div>
+  `
+  container.appendChild(msgDiv)
+  container.scrollTop = container.scrollHeight
+}
+
+function appendThinking() {
+  const id = 'thinking-' + Date.now()
+  const container = document.getElementById('chat-messages')
+  const msgDiv = document.createElement('div')
+  msgDiv.id = id
+  msgDiv.className = 'message system'
+  msgDiv.innerHTML = `
+    <div class="message-meta">PROJECT EARTH AI</div>
+    <div class="message-bubble">
+      <div class="thinking-pulse">
+        <div class="thinking-dot"></div>
+        <div class="thinking-dot"></div>
+        <div class="thinking-dot"></div>
+      </div>
+    </div>
+  `
+  container.appendChild(msgDiv)
+  container.scrollTop = container.scrollHeight
+  return id
+}
+
+function removeElement(id) {
+  const el = document.getElementById(id)
+  if (el) el.remove()
+}
+
+// ── TOAST ─────────────────────────────────────────────────────────────────────
+function toast(msg) {
+  const t = document.getElementById('toast')
+  t.textContent = msg
+  t.classList.add('show')
+  setTimeout(() => t.classList.remove('show'), 3000)
+}
+
+function closeSpeakerModal() {
+  document.getElementById('speaker-modal').classList.remove('open')
+}
+
+async function openSpeakerProfile(name) {
+  const modal = document.getElementById('speaker-modal')
+  const body = document.getElementById('speaker-modal-body')
+  modal.classList.add('open')
+  body.innerHTML = '<div class="thinking-pulse"><div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div></div>'
+  
+  const data = await fetch(`${API}/speakers/${encodeURIComponent(name)}/stats`).then(r => r.json())
+  const s = data.speaker
+  
+  body.innerHTML = `
+    <div class="speaker-profile-grid">
+      <div>
+        <h1 style="font-family: 'Syne', sans-serif; font-size: 48px; margin-bottom: 8px;">${s.name}</h1>
+        <div style="font-size: 24px; color: var(--accent); font-weight: 800; margin-bottom: 24px;">
+          Credibility: ${Math.round(s.credibility_score || 0)}%
+        </div>
+        
+        <div class="card" style="background: rgba(255,255,255,0.02); margin-bottom: 24px;">
+          <div class="kpi-label">Intelligence Track Record</div>
+          <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 12px;">
+            <div style="display: flex; justify-content: space-between;">
+              <span>Verified Claims</span>
+              <span style="color: #00ff9d; font-weight: bold;">${s.verified_claims || 0}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between;">
+              <span>Debunked Claims</span>
+              <span style="color: #ff4d4d; font-weight: bold;">${s.debunked_claims || 0}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between;">
+              <span>Unverified</span>
+              <span style="color: #888;">${s.unverified_claims || 0}</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="kpi-label">Analyst Notes</div>
+        <textarea id="analyst-notes" style="width: 100%; background: #000; border: 1px solid var(--border); color: #fff; padding: 12px; border-radius: 8px; height: 150px; margin-top: 8px;" placeholder="Add internal intelligence assessment...">${s.analyst_notes || ''}</textarea>
+        <button class="btn btn-primary" style="margin-top: 12px; width: 100%;" onclick="saveSpeakerNotes('${s.name}')">Save Notes</button>
+      </div>
+      
+      <div>
+        <h3 style="margin-top: 0;">Extracted Claims & Factual Statements</h3>
+        <div style="height: 60vh; overflow-y: auto; padding-right: 12px;">
+          ${data.claims.map(c => `
+            <div class="claim-list-item">
+              <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px;">
+                <div class="badge badge-${c.status === 'verified' ? 'ready' : c.status === 'debunked' ? 'error' : 'queued'}">
+                  ${c.status.toUpperCase()}
+                </div>
+                <div style="font-size: 10px; color: var(--text3);">${c.topic}</div>
+              </div>
+              <p style="font-size: 14px; margin: 8px 0;">${c.claim_text}</p>
+              <div style="display: flex; gap: 8px; margin-top: 16px;">
+                <button class="btn btn-ghost btn-sm" style="color: #00ff9d;" onclick="verifyClaim('${c.id}', 'verified', '${s.name}')">✓ Verify</button>
+                <button class="btn btn-ghost btn-sm" style="color: #ff4d4d;" onclick="verifyClaim('${c.id}', 'debunked', '${s.name}')">✕ Debunk</button>
+                <button class="btn btn-ghost btn-sm" onclick="verifyClaim('${c.id}', 'unverified', '${s.name}')">? Reset</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  `
+}
+
+async function saveSpeakerNotes(name) {
+  const notes = document.getElementById('analyst-notes').value
+  await fetch(`${API}/speakers/${encodeURIComponent(name)}/notes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notes })
+  })
+  toast('Analyst notes updated')
+}
+
+async function verifyClaim(id, status, speakerName) {
+  const source = prompt("Provide verification source/evidence (optional):")
+  if (source === null) return;
+  await fetch(`${API}/claims/${id}/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, verification_source: source })
+  })
+  toast(`Claim status updated to ${status}`)
+  openSpeakerProfile(speakerName)
+  loadSpeakers() // Refresh grid
+}
+
+// ── CONTENT LAB ─────────────────────────────────────────────────────────────
+let _hooksCache = null
+
+function switchContentTab(tab) {
+  document.querySelectorAll('#content-tabs .radar-tab').forEach(t => t.classList.remove('active'))
+  event.target.classList.add('active')
+  document.getElementById('content-hooks-view').style.display = tab === 'hooks' ? 'block' : 'none'
+  document.getElementById('content-gallery-view').style.display = tab === 'gallery' ? 'block' : 'none'
+  if (tab === 'gallery') loadVideoGallery()
+}
+
+async function extractHooks() {
+  const btn = document.getElementById('extract-hooks-btn')
+  btn.disabled = true
+  btn.textContent = '🎯 Scanning...'
+  toast('Extracting viral hooks from knowledge base...')
+
+  try {
+    await fetch(`${API}/content/extract`, { method: 'POST' })
+    // Wait a moment for extraction to finish, then load
+    setTimeout(async () => {
+      _hooksCache = null
+      await loadHooks()
+      btn.disabled = false
+      btn.textContent = '🎯 Extract Hooks'
+    }, 3000)
+  } catch (e) {
+    toast('Extraction failed: ' + e.message)
+    btn.disabled = false
+    btn.textContent = '🎯 Extract Hooks'
+  }
+}
+
+async function loadHooks() {
+  const container = document.getElementById('hooks-table-container')
+  container.innerHTML = '<div class="thinking-pulse"><div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div></div>'
+
+  try {
+    const hooks = await fetch(`${API}/content/hooks`).then(r => r.json())
+    _hooksCache = hooks
+    populateHookSpeakerFilter(hooks)
+    renderHooks(hooks)
+  } catch (e) {
+    container.innerHTML = '<div style="color:var(--text3); padding:20px;">Failed to load hooks.</div>'
+  }
+}
+
+function populateHookSpeakerFilter(hooks) {
+  const filter = document.getElementById('hooks-filter-speaker')
+  if (!filter) return
+  const currentVal = filter.value
+  const speakers = new Set()
+  hooks.forEach(h => { if (h.speaker) speakers.add(h.speaker) })
+  
+  filter.innerHTML = '<option value="">All Speakers</option>'
+  Array.from(speakers).sort().forEach(s => {
+    filter.innerHTML += `<option value="${s}" ${s === currentVal ? 'selected' : ''}>${s}</option>`
+  })
+}
+
+function filterHooks() {
+  if (!_hooksCache) return
+  const search = document.getElementById('hooks-search').value.toLowerCase()
+  const type = document.getElementById('hooks-filter-type').value
+  const speaker = document.getElementById('hooks-filter-speaker').value
+
+  let filtered = _hooksCache
+  if (search) filtered = filtered.filter(h => h.hook_text.toLowerCase().includes(search) || (h.speaker || '').toLowerCase().includes(search))
+  if (type) filtered = filtered.filter(h => h.hook_type === type)
+  if (speaker) filtered = filtered.filter(h => h.speaker === speaker)
+
+  renderHooks(filtered)
+}
+
+function renderHooks(hooks) {
+  const container = document.getElementById('hooks-table-container')
+  document.getElementById('hooks-count').textContent = `${hooks.length} hooks`
+
+  if (!hooks.length) {
+    container.innerHTML = '<div style="color:var(--text3); padding:20px; text-align:center;">No hooks found.</div>'
+    return
+  }
+
+  const typeBadge = (t) => {
+    const colors = { quote: 'var(--accent)', claim: 'var(--accent2)', contradiction: '#ff6b35', idea: '#ffaa00' }
+    return `<span style="color:${colors[t] || '#888'}; font-size:10px; text-transform:uppercase; letter-spacing:0.1em;">${t}</span>`
+  }
+
+  const scoreBar = (s) => {
+    const color = s >= 70 ? '#00ff9d' : s >= 40 ? '#ffaa00' : '#ff4d4d'
+    return `<div style="display:flex; align-items:center; gap:6px;">
+      <span style="font-size:11px; color:${color}; font-weight:bold;">${s}</span>
+      <div class="conf-bar" style="width:50px;"><div class="conf-fill" style="width:${s}%; background:${color};"></div></div>
+    </div>`
+  }
+
+  container.innerHTML = `
+    <table class="claims-table">
+      <thead>
+        <tr>
+          <th>Score</th>
+          <th>Type</th>
+          <th>Speaker</th>
+          <th>Hook Text</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${hooks.map(h => `
+          <tr>
+            <td>${scoreBar(h.viral_score)}</td>
+            <td>${typeBadge(h.hook_type)}</td>
+            <td style="color:var(--accent); white-space:nowrap; max-width:120px; overflow:hidden; text-overflow:ellipsis;">${h.speaker || '—'}</td>
+            <td style="max-width:450px; font-size:12px;">${h.hook_text.length > 200 ? h.hook_text.substring(0, 200) + '...' : h.hook_text}</td>
+            <td>
+              <span style="font-size:10px; color:${h.status === 'rendered' ? '#00ff9d' : h.status === 'scripted' ? '#ffaa00' : '#888'}; text-transform:uppercase;">
+                ${h.status}
+              </span>
+            </td>
+            <td>
+              <div class="claim-actions">
+                ${h.status === 'candidate' ? `<button class="verify-btn" onclick="generateVideo('${h.id}')" title="Generate full video">🚀</button>` : ''}
+                ${h.status === 'rendered' ? `<button class="verify-btn" onclick="window.open('${API}/content/videos/${h.id}/preview')" title="Preview">▶</button>` : ''}
+                ${h.status === 'rendered' ? `<button class="verify-btn" onclick="window.open('${API}/content/videos/${h.id}/download')" title="Download">⬇</button>` : ''}
+              </div>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `
+}
+
+async function generateVideo(hookId) {
+  toast('🚀 Starting full video pipeline...')
+  try {
+    await fetch(`${API}/content/generate/${hookId}`, { method: 'POST' })
+    toast('Pipeline started. Check System Logs for progress.')
+    startPolling()
+  } catch (e) {
+    toast('Error: ' + e.message)
+  }
+}
+
+async function generateTopVideo() {
+  // Find the top unrendered hook respecting current filters
+  if (!_hooksCache || !_hooksCache.length) {
+    await loadHooks()
+  }
+  if (!_hooksCache || !_hooksCache.length) {
+    toast('No hooks found. Extract hooks first.')
+    return
+  }
+
+  const type = document.getElementById('hooks-filter-type').value
+  const speaker = document.getElementById('hooks-filter-speaker').value
+  const search = document.getElementById('hooks-search').value.toLowerCase()
+
+  let pool = _hooksCache
+  if (type) pool = pool.filter(h => h.hook_type === type)
+  if (speaker) pool = pool.filter(h => h.speaker === speaker)
+  if (search) pool = pool.filter(h => h.hook_text.toLowerCase().includes(search) || (h.speaker || '').toLowerCase().includes(search))
+
+  const top = pool.find(h => h.status === 'candidate')
+  if (!top) {
+    toast('All candidate hooks in current selection already processed!')
+    return
+  }
+  generateVideo(top.id)
+}
+
+async function loadVideoGallery() {
+  const gallery = document.getElementById('video-gallery')
+  gallery.innerHTML = '<div class="thinking-pulse" style="grid-column:1/-1;"><div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div></div>'
+
+  try {
+    const videos = await fetch(`${API}/content/videos`).then(r => r.json())
+    if (!videos.length) {
+      gallery.innerHTML = '<div style="color:var(--text3); padding:40px; text-align:center; grid-column:1/-1;">No videos rendered yet. Generate one from the Hook Browser.</div>'
+      return
+    }
+
+    gallery.innerHTML = videos.map(v => `
+      <div style="background:var(--bg2); border:1px solid var(--border); border-radius:8px; overflow:hidden;">
+        <div style="position:relative; padding-top:177%; background:#000;">
+          <video src="${API}/content/videos/${v.id}/preview" 
+                 style="position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover;"
+                 onclick="this.paused ? this.play() : this.pause()"
+                 preload="metadata"></video>
+          <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:48px; pointer-events:none; opacity:0.6;">▶</div>
+        </div>
+        <div style="padding:12px;">
+          <div style="font-size:12px; color:var(--accent); font-weight:600; margin-bottom:4px;">${v.speaker || '—'}</div>
+          <div style="font-size:11px; color:var(--text); margin-bottom:8px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${v.hook_text.substring(0, 100)}...</div>
+          <div style="display:flex; gap:6px;">
+            <a href="${API}/content/videos/${v.id}/download" class="btn btn-primary btn-sm" style="flex:1; text-align:center; text-decoration:none;">⬇ Download</a>
+          </div>
+        </div>
+      </div>
+    `).join('')
+  } catch (e) {
+    gallery.innerHTML = '<div style="color:var(--text3); padding:40px; text-align:center; grid-column:1/-1;">Error loading gallery.</div>'
+  }
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+loadKPIs()
+startPolling()
+setInterval(loadKPIs, 10000)
+</script>
+</body>
+</html>
