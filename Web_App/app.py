@@ -13,7 +13,9 @@ import threading
 from pathlib import Path
 from datetime import datetime
 import sqlite3
-from rag_engine import get_engine
+def get_engine():
+    from rag_engine import get_engine as _get_engine
+    return _get_engine()
 
 app = Flask(__name__, static_folder=".", static_url_path="")
 CORS(app)
@@ -21,7 +23,7 @@ UPLOAD_DIR = Path("/tmp/project_earth_uploads")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── CONFIG ──────────────────────────────────────────────────────────────────
-BASE_DIR = Path("/Users/Gerard.Cizer/Documents/Project Earth")
+BASE_DIR = Path(os.environ.get("PROJECT_EARTH_DIR", Path(__file__).parent.parent))
 WEB_APP_DIR = BASE_DIR / "Web_App"
 import sys
 sys.path.insert(0, str(BASE_DIR))
