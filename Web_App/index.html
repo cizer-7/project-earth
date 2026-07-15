@@ -1709,6 +1709,7 @@
     <div class="radar-tabs" id="content-tabs">
       <div class="radar-tab active" onclick="switchContentTab('hooks')">Hook Browser</div>
       <div class="radar-tab" onclick="switchContentTab('gallery')">Video Gallery</div>
+      <div class="radar-tab" onclick="switchContentTab('episodes')">🎬 YouTube Episodes</div>
     </div>
 
     <!-- HOOKS VIEW -->
@@ -1736,6 +1737,26 @@
     <div id="content-gallery-view" style="display: none;">
       <div id="video-gallery" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
         <div style="color: var(--text3); padding: 40px; text-align: center; grid-column: 1/-1;">No videos rendered yet. Generate one from the Hook Browser.</div>
+      </div>
+    </div>
+
+    <!-- YOUTUBE EPISODES -->
+    <div id="content-episodes-view" style="display: none;">
+      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+        <select id="ep-voice" style="background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 7px 14px; border-radius: 4px; font-family: 'DM Mono'; font-size: 11px;">
+          <option value="en-US-GuyNeural">en-US-GuyNeural (deep male, default)</option>
+          <option value="en-US-ChristopherNeural">en-US-ChristopherNeural (authoritative)</option>
+          <option value="en-US-EricNeural">en-US-EricNeural (warm)</option>
+          <option value="en-GB-RyanNeural">en-GB-RyanNeural (British)</option>
+        </select>
+        <label style="display: flex; align-items: center; gap: 6px; font-family: 'DM Mono'; font-size: 11px; color: var(--text3); cursor: pointer;">
+          <input type="checkbox" id="ep-music" checked style="accent-color: var(--accent);"> Background music
+        </label>
+        <button class="btn btn-ghost" onclick="loadEpisodes()" style="margin-left: auto; font-size: 11px;">↺ Refresh</button>
+      </div>
+
+      <div id="episodes-list" style="display: flex; flex-direction: column; gap: 16px;">
+        <div style="color: var(--text3); padding: 40px; text-align: center;">Loading production packages…</div>
       </div>
     </div>
   </div>
@@ -3050,7 +3071,122 @@ function switchContentTab(tab) {
   event.target.classList.add('active')
   document.getElementById('content-hooks-view').style.display = tab === 'hooks' ? 'block' : 'none'
   document.getElementById('content-gallery-view').style.display = tab === 'gallery' ? 'block' : 'none'
+  document.getElementById('content-episodes-view').style.display = tab === 'episodes' ? 'block' : 'none'
   if (tab === 'gallery') loadVideoGallery()
+  if (tab === 'episodes') loadEpisodes()
+}
+
+// ── YOUTUBE EPISODES ──────────────────────────────────────────────────────────
+let _episodePollers = {}  // slug → intervalId
+
+async function loadEpisodes() {
+  const list = document.getElementById('episodes-list')
+  try {
+    const packages = await fetch(`${API}/content/episodes`).then(r => r.json())
+    if (!packages.length) {
+      list.innerHTML = '<div style="color:var(--text3);padding:40px;text-align:center;">No production packages found in <code>content_engine/scripts/</code>.</div>'
+      return
+    }
+    list.innerHTML = packages.map(ep => renderEpisodeCard(ep)).join('')
+    // Resume polling for running jobs
+    packages.filter(ep => ep.status === 'running').forEach(ep => startEpisodePolling(ep.slug))
+  } catch(e) {
+    list.innerHTML = `<div style="color:var(--text3);padding:40px;text-align:center;">Failed to load episodes: ${e.message}</div>`
+  }
+}
+
+function renderEpisodeCard(ep) {
+  const statusBadge = {
+    idle:    '<span style="color:var(--text3)">● Idle</span>',
+    running: '<span style="color:var(--accent2);animation:pulse 1s infinite">⟳ Generating…</span>',
+    done:    '<span style="color:#00ff9d">✓ Ready</span>',
+    error:   '<span style="color:#ff4d4d">✕ Error</span>',
+  }[ep.status] || ''
+
+  const logHtml = ep.log && ep.log.length
+    ? `<div id="ep-log-${ep.slug}" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:12px;margin-top:12px;font-family:'DM Mono';font-size:10px;color:var(--text3);max-height:160px;overflow-y:auto;">${ep.log.map(l => `<div>${l}</div>`).join('')}</div>`
+    : `<div id="ep-log-${ep.slug}" style="display:none;"></div>`
+
+  const downloadBtn = ep.output_exists
+    ? `<a href="${API}/content/episodes/${ep.slug}/download" class="btn btn-primary" style="font-size:11px;padding:6px 14px;text-decoration:none;">⬇ Download MP4 (${ep.output_size_mb} MB)</a>`
+    : ''
+
+  const generateBtn = ep.status === 'running'
+    ? `<button class="btn btn-ghost" disabled style="font-size:11px;padding:6px 14px;opacity:0.5;">⟳ Generating…</button>`
+    : `<button class="btn btn-primary" onclick="generateEpisode('${ep.slug}')" style="font-size:11px;padding:6px 14px;">${ep.output_exists ? '↺ Re-generate' : '▶ Generate Video'}</button>`
+
+  return `
+  <div id="ep-card-${ep.slug}" style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:20px;">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;">
+      <div style="flex:1;">
+        <div style="font-family:'Syne',sans-serif;font-size:15px;font-weight:700;margin-bottom:4px;">${ep.title}</div>
+        <div style="font-family:'DM Mono';font-size:10px;color:var(--text3);">${ep.filename}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+        <div style="font-family:'DM Mono';font-size:11px;">${statusBadge}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+          ${downloadBtn}
+          ${generateBtn}
+        </div>
+      </div>
+    </div>
+    ${ep.error ? `<div style="color:#ff4d4d;font-family:'DM Mono';font-size:11px;margin-top:8px;">Error: ${ep.error}</div>` : ''}
+    ${logHtml}
+  </div>`
+}
+
+async function generateEpisode(slug) {
+  const voice = document.getElementById('ep-voice').value
+  const music = document.getElementById('ep-music').checked
+
+  // Optimistic UI update
+  const card = document.getElementById(`ep-card-${slug}`)
+  if (card) {
+    card.querySelector('button').disabled = true
+    card.querySelector('button').textContent = '⟳ Starting…'
+  }
+
+  try {
+    const r = await fetch(`${API}/content/episodes/generate`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ slug, voice, music }),
+    })
+    const data = await r.json()
+    if (!data.ok) { toast('❌ ' + data.error); return }
+    toast('🎬 Episode generation started — watch the log below')
+    startEpisodePolling(slug)
+  } catch(e) {
+    toast('❌ ' + e.message)
+  }
+}
+
+function startEpisodePolling(slug) {
+  if (_episodePollers[slug]) return  // already polling
+  _episodePollers[slug] = setInterval(async () => {
+    try {
+      const status = await fetch(`${API}/content/episodes/${slug}/status`).then(r => r.json())
+      updateEpisodeCard(slug, status)
+      if (status.status !== 'running') {
+        clearInterval(_episodePollers[slug])
+        delete _episodePollers[slug]
+      }
+    } catch(e) { /* ignore network hiccups */ }
+  }, 2000)
+}
+
+function updateEpisodeCard(slug, status) {
+  // Update just the log div and status — avoid full re-render to preserve scroll
+  const logDiv = document.getElementById(`ep-log-${slug}`)
+  if (logDiv && status.log && status.log.length) {
+    logDiv.style.display = 'block'
+    logDiv.innerHTML = status.log.map(l => `<div>${l}</div>`).join('')
+    logDiv.scrollTop = logDiv.scrollHeight
+  }
+  // Reload full card if status changed to done/error (shows download button)
+  if (status.status === 'done' || (status.status === 'error' && !document.querySelector(`#ep-card-${slug} a`))) {
+    loadEpisodes()
+  }
 }
 
 async function extractHooks() {

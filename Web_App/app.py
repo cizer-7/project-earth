@@ -920,6 +920,147 @@ def content_preview(hook_id):
             return send_from_directory(str(p.parent), p.name)
     return jsonify({"error": "Video not found"}), 404
 
+
+# ── YOUTUBE EPISODES (OpenMontage) ───────────────────────────────────────────
+
+SCRIPTS_DIR = Path(__file__).parent / "content_engine" / "scripts"
+EPISODES_OUTPUT_DIR = Path(__file__).parent / "output" / "episodes"
+
+# In-memory job state per package slug
+_episode_jobs: dict = {}  # slug → {status, log, output, error}
+
+
+def _episode_log(slug: str, msg: str) -> None:
+    if slug not in _episode_jobs:
+        _episode_jobs[slug] = {"status": "running", "log": [], "output": None, "error": None}
+    _episode_jobs[slug]["log"].append(msg)
+    log(msg)  # also feed the main SSE log
+
+
+@app.route("/api/content/episodes")
+def content_episodes_list():
+    """List available production packages and their generation status."""
+    packages = []
+    if SCRIPTS_DIR.exists():
+        for md in sorted(SCRIPTS_DIR.glob("*PRODUCTION*.md")):
+            slug = md.stem
+            out = EPISODES_OUTPUT_DIR / f"{slug}.mp4"
+            job = _episode_jobs.get(slug, {})
+            packages.append({
+                "slug": slug,
+                "filename": md.name,
+                "title": _parse_episode_title(md),
+                "output_exists": out.exists(),
+                "output_path": str(out) if out.exists() else None,
+                "output_size_mb": round(out.stat().st_size / (1024 * 1024), 1) if out.exists() else None,
+                "status": job.get("status", "idle"),
+                "log": job.get("log", [])[-20:],
+                "error": job.get("error"),
+            })
+    return jsonify(packages)
+
+
+def _parse_episode_title(md_path: Path) -> str:
+    try:
+        for line in md_path.read_text(encoding="utf-8").splitlines()[:3]:
+            m = __import__("re").search(r'"([^"]+)"', line)
+            if m:
+                return m.group(1)
+    except Exception:
+        pass
+    return md_path.stem
+
+
+@app.route("/api/content/episodes/generate", methods=["POST"])
+def content_episodes_generate():
+    """Start OpenMontage episode generation in a background thread."""
+    data = request.json or {}
+    slug = data.get("slug")
+    if not slug:
+        return jsonify({"ok": False, "error": "slug required"}), 400
+
+    md_path = SCRIPTS_DIR / f"{slug}.md"
+    if not md_path.exists():
+        return jsonify({"ok": False, "error": f"Package not found: {slug}.md"}), 404
+
+    if _episode_jobs.get(slug, {}).get("status") == "running":
+        return jsonify({"ok": False, "error": "Already running"}), 409
+
+    voice = data.get("voice", "en-US-GuyNeural")
+    music = data.get("music", True)
+    output_path = EPISODES_OUTPUT_DIR / f"{slug}.mp4"
+    EPISODES_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    _episode_jobs[slug] = {"status": "running", "log": [], "output": None, "error": None}
+
+    def run_generation():
+        try:
+            import sys as _sys
+            _sys.path.insert(0, str(Path(__file__).parent))
+            from content_engine.openmontage_generator import generate_episode
+
+            # Redirect print to job log
+            import io
+            class _Capture:
+                def write(self, s):
+                    s = s.strip()
+                    if s:
+                        _episode_log(slug, s)
+                def flush(self): pass
+
+            cap = _Capture()
+            import builtins
+            _orig_print = builtins.print
+            builtins.print = lambda *a, **k: cap.write(" ".join(str(x) for x in a))
+
+            try:
+                result = generate_episode(
+                    package_path=str(md_path),
+                    output_path=str(output_path),
+                    voice=voice,
+                    fetch_music=music,
+                )
+            finally:
+                builtins.print = _orig_print
+
+            if result.get("output"):
+                _episode_jobs[slug]["status"] = "done"
+                _episode_jobs[slug]["output"] = result["output"]
+                _episode_log(slug, f"✅ Episode ready: {output_path.name}")
+            else:
+                err = result.get("error", "Unknown error")
+                _episode_jobs[slug]["status"] = "error"
+                _episode_jobs[slug]["error"] = err
+                _episode_log(slug, f"❌ Generation failed: {err}")
+        except Exception as e:
+            import traceback
+            _episode_jobs[slug]["status"] = "error"
+            _episode_jobs[slug]["error"] = str(e)
+            _episode_log(slug, f"❌ Exception: {e}")
+
+    threading.Thread(target=run_generation, daemon=True).start()
+    return jsonify({"ok": True, "message": "Generation started", "slug": slug})
+
+
+@app.route("/api/content/episodes/<slug>/status")
+def content_episodes_status(slug):
+    job = _episode_jobs.get(slug, {"status": "idle", "log": [], "output": None, "error": None})
+    out = EPISODES_OUTPUT_DIR / f"{slug}.mp4"
+    return jsonify({
+        **job,
+        "output_exists": out.exists(),
+        "output_size_mb": round(out.stat().st_size / (1024 * 1024), 1) if out.exists() else None,
+    })
+
+
+@app.route("/api/content/episodes/<slug>/download")
+def content_episodes_download(slug):
+    out = EPISODES_OUTPUT_DIR / f"{slug}.mp4"
+    if out.exists():
+        return send_from_directory(str(out.parent), out.name, as_attachment=True)
+    return jsonify({"error": "Video not found"}), 404
+
+
 @app.route("/")
 def index(): return send_from_directory(str(WEB_APP_DIR), "index.html")
 
